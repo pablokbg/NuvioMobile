@@ -1,0 +1,278 @@
+import AVFoundation
+import ComposeApp
+import Foundation
+
+enum NuvioAirPlayRegistration {
+    static func register() {
+        NuvioAirPlayBridgeFactory.shared.registerFactory(creator: NuvioAirPlayBridgeCreatorImpl())
+    }
+}
+
+final class NuvioAirPlayBridgeCreatorImpl: NSObject, NuvioCastBridgeCreator {
+    func createBridge() -> any NuvioCastBridge { NuvioAirPlayBridgeImpl() }
+}
+
+final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
+    private enum Phase { case idle, choosing, connected, casting }
+
+    private static let deviceId = "airplay::system"
+    private static let routeTimeout: TimeInterval = 20
+    private static let readyTimeout: TimeInterval = 30
+    private static let externalTimeout: TimeInterval = 15
+    private static let externalLossGrace: TimeInterval = 4
+
+    private weak var listenerRef: CastBridgeListener?
+    private let routePicker = AirPlayRoutePicker()
+    private var phase = Phase.idle
+    private var routeObserver: NSObjectProtocol?
+    private var routeName = ""
+    private var player: AVPlayer?
+    private var observations: [NSKeyValueObservation] = []
+    private var itemObservers: [NSObjectProtocol] = []
+    private var timeObserver: Any?
+    private var startPositionMs: Int64 = 0
+    private var hasStarted = false
+    private var hasBeenExternal = false
+    private var attempt = 0
+
+    func setListener(listener: CastBridgeListener?) { listenerRef = listener }
+
+    func startDiscovery() {}
+    func stopDiscovery() {}
+    func getDeviceCount() -> Int32 { 1 }
+    func getDeviceId(at: Int32) -> String { Self.deviceId }
+    func getDeviceName(at: Int32) -> String { getConnectedDeviceName().isEmpty ? "AirPlay" : routeName }
+    func getDeviceModel(at: Int32) -> String { "AirPlay" }
+
+    func connect(deviceId: String) {
+        endSession()
+        phase = .choosing
+        attempt += 1
+        let current = attempt
+        notifyChanged()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.isCurrent(current, .choosing) else { return }
+            self.routePicker.present { [weak self] presented in
+                guard let self, self.isCurrent(current, .choosing) else { return }
+                presented ? self.waitForRoute(current) : self.fail(.connection)
+            }
+        }
+    }
+
+    func disconnect() {
+        endSession()
+        notifyChanged()
+    }
+
+    func getConnectionState() -> Int32 {
+        switch phase {
+        case .idle: return 1
+        case .choosing: return 2
+        case .connected, .casting: return 3
+        }
+    }
+
+    func getConnectedDeviceName() -> String {
+        phase == .connected || phase == .casting ? routeName : ""
+    }
+
+    func loadMedia(
+        url: String,
+        title: String,
+        subtitle: String,
+        posterUrl: String,
+        contentType: String,
+        startPositionMs: Int64,
+        headersJson: String
+    ) {
+        guard phase == .connected else { return }
+        phase = .casting
+        attempt += 1
+        let current = attempt
+        self.startPositionMs = max(0, startPositionMs)
+        hasStarted = false
+        hasBeenExternal = false
+        notifyChanged()
+        guard let mediaURL = AirPlayMediaSupport.playableURL(url, contentType: contentType) else {
+            after(0.6, current) { $0.fail(.unsupported) }
+            return
+        }
+        let headers = AirPlayMediaSupport.headers(headersJson)
+        let options: [String: Any] = headers.isEmpty ? [:] : ["AVURLAssetHTTPHeaderFieldsKey": headers]
+        let item = AVPlayerItem(asset: AVURLAsset(url: mediaURL, options: options))
+        let metadata = AVMutableMetadataItem()
+        metadata.identifier = .commonIdentifierTitle
+        metadata.value = title as NSString
+        metadata.extendedLanguageTag = "und"
+        item.externalMetadata = [metadata]
+        let player = AVPlayer(playerItem: item)
+        player.allowsExternalPlayback = true
+        player.usesExternalPlaybackWhileExternalScreenIsActive = true
+        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
+        self.player = player
+        observe(player, item, current)
+        after(Self.readyTimeout, current) { bridge in
+            if !bridge.hasStarted { bridge.fail(.playback) }
+        }
+    }
+
+    func play() {
+        guard let player else { return }
+        if let item = player.currentItem, item.duration.isNumeric, item.currentTime() >= item.duration {
+            player.seek(to: .zero)
+        }
+        player.play()
+    }
+
+    func pause() { player?.pause() }
+
+    func seekTo(positionMs: Int64) {
+        player?.seek(to: CMTime(value: max(0, positionMs), timescale: 1000)) { [weak self] _ in
+            DispatchQueue.main.async { self?.notifyChanged() }
+        }
+    }
+
+    func isCasting() -> Bool { phase == .casting }
+
+    func getPositionMs() -> Int64 {
+        guard hasStarted, let seconds = player?.currentTime().seconds, seconds.isFinite else { return startPositionMs }
+        return max(0, Int64(seconds * 1000))
+    }
+
+    func getDurationMs() -> Int64 {
+        guard let seconds = player?.currentItem?.duration.seconds, seconds.isFinite else { return 0 }
+        return Int64(seconds * 1000)
+    }
+
+    func getIsPlaying() -> Bool { player.map { $0.timeControlStatus != .paused } ?? false }
+
+    func getIsBuffering() -> Bool {
+        phase == .casting && (!hasStarted || player?.timeControlStatus == .waitingToPlayAtSpecifiedRate)
+    }
+
+    func destroy() {
+        endSession()
+        listenerRef = nil
+    }
+
+    private func waitForRoute(_ current: Int) {
+        if adoptRoute() { return }
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self, self.isCurrent(current, .choosing) else { return }
+            _ = self.adoptRoute()
+        }
+        after(Self.routeTimeout, current) { bridge in
+            guard bridge.phase == .choosing else { return }
+            bridge.disconnect()
+        }
+    }
+
+    private func adoptRoute() -> Bool {
+        guard let name = AirPlayRoutePicker.activeRouteName else { return false }
+        removeRouteObserver()
+        routeName = name
+        phase = .connected
+        notifyChanged()
+        return true
+    }
+
+    private func observe(_ player: AVPlayer, _ item: AVPlayerItem, _ current: Int) {
+        observations = [
+            item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+                DispatchQueue.main.async { self?.handleStatus(item, current) }
+            },
+            player.observe(\.timeControlStatus) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.notifyChanged() }
+            },
+            player.observe(\.isExternalPlaybackActive, options: [.initial, .new]) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.handleExternalChange(current) }
+            },
+        ]
+        itemObservers = [
+            NotificationCenter.default.addObserver(
+                forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
+            ) { [weak self] _ in
+                guard let self, self.isCurrent(current, .casting) else { return }
+                self.fail(.playback)
+            },
+        ]
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(value: 1, timescale: 2), queue: .main
+        ) { [weak self] _ in self?.notifyChanged() }
+    }
+
+    private func handleStatus(_ item: AVPlayerItem, _ current: Int) {
+        guard isCurrent(current, .casting) else { return }
+        if item.status == .failed {
+            fail(AirPlayMediaSupport.isFormatError(item.error) ? .unsupported : .playback)
+            return
+        }
+        guard item.status == .readyToPlay, !hasStarted else { return }
+        let begin = { [weak self] in
+            guard let self, self.isCurrent(current, .casting), !self.hasStarted else { return }
+            self.hasStarted = true
+            self.player?.play()
+            self.notifyChanged()
+            self.after(Self.externalTimeout, current) { bridge in
+                if !bridge.hasBeenExternal { bridge.fail(.noVideo) }
+            }
+        }
+        guard startPositionMs > 0 else {
+            begin()
+            return
+        }
+        player?.seek(to: CMTime(value: startPositionMs, timescale: 1000)) { _ in DispatchQueue.main.async(execute: begin) }
+    }
+
+    private func handleExternalChange(_ current: Int) {
+        guard isCurrent(current, .casting), let player else { return }
+        if player.isExternalPlaybackActive {
+            hasBeenExternal = true
+        } else if hasBeenExternal {
+            after(Self.externalLossGrace, current) { bridge in
+                if bridge.player?.isExternalPlaybackActive == false { bridge.disconnect() }
+            }
+        }
+        notifyChanged()
+    }
+
+    private func fail(_ failure: CastFailureCode) {
+        endSession()
+        notifyChanged()
+        listenerRef?.onCastFailure(code: failure.rawValue)
+    }
+
+    private func endSession() {
+        attempt += 1
+        phase = .idle
+        removeRouteObserver()
+        routePicker.cancel()
+        observations.forEach { $0.invalidate() }
+        observations = []
+        itemObservers.forEach(NotificationCenter.default.removeObserver)
+        itemObservers = []
+        if let timeObserver { player?.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
+    }
+
+    private func removeRouteObserver() {
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+        routeObserver = nil
+    }
+
+    private func isCurrent(_ value: Int, _ expected: Phase) -> Bool { attempt == value && phase == expected }
+
+    private func after(_ delay: TimeInterval, _ current: Int, _ action: @escaping (NuvioAirPlayBridgeImpl) -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.attempt == current else { return }
+            action(self)
+        }
+    }
+
+    private func notifyChanged() { listenerRef?.onCastStateChanged() }
+}

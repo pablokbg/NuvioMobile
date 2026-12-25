@@ -18,6 +18,7 @@ private enum NuvioComposeHost {
         NuvioCastRegistration.register()
         // Register the DLNA/UPnP bridge (requires the multicast entitlement to discover devices).
         NuvioDlnaRegistration.register()
+        NuvioAirPlayRegistration.register()
         // Register the CryptoKit AES-GCM bridge (CommonCrypto GCM is SPI; see NuvioCryptoBridge).
         NuvioCryptoRegistration.register()
         AudioSyncNativeRegistration.register()
