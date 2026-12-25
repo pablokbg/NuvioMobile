@@ -42,6 +42,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var hasPlayed = false
     private var stoppedPolls = 0
     private var pendingSeek: (positionMs: Int64, attempts: Int)?
+    private var isSeeking = false
 
     private let ssdpHost = "239.255.255.250"
     private let ssdpPort: UInt16 = 1900
@@ -230,7 +231,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             self.buffering = true
             self.hasPlayed = false
             self.stoppedPolls = 0
-            self.pendingSeek = startPositionMs > 0 ? (startPositionMs, 5) : nil
+            self.pendingSeek = startPositionMs > 0 ? (startPositionMs, 3) : nil
+            self.isSeeking = false
             self.notifyChanged()
             self.prepareUrl(url, contentType, headersJson, renderer) { [weak self] resolved in
                 self?.queue.async {
@@ -320,16 +322,22 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func performPendingSeek(_ renderer: DlnaRenderer) {
-        guard let request = pendingSeek, hasPlayed, !buffering else { return }
-        pendingSeek = request.attempts > 1 ? (request.positionMs, request.attempts - 1) : nil
+        guard let request = pendingSeek, hasPlayed, !buffering, !isSeeking else { return }
         let inner = "<InstanceID>0</InstanceID><Unit>REL_TIME</Unit><Target>\(formatTime(request.positionMs))</Target>"
         let current = loadId
-        buffering = true
-        soap(renderer.controlURL, "Seek", inner, timeout: 10) { [weak self] response in
+        isSeeking = true
+        soap(renderer.controlURL, "Seek", inner, timeout: 12) { [weak self] response in
             self?.queue.async {
-                guard let self, self.loadId == current, let response, self.extractTag(response, "errorCode") == nil,
-                      self.pendingSeek?.positionMs == request.positionMs else { return }
-                self.pendingSeek = nil
+                guard let self, self.loadId == current else { return }
+                self.isSeeking = false
+                guard self.pendingSeek?.positionMs == request.positionMs else {
+                    self.performPendingSeek(renderer)
+                    return
+                }
+                let succeeded = response.map { self.extractTag($0, "errorCode") == nil } ?? false
+                let isDone = succeeded || request.attempts <= 1
+                self.pendingSeek = isDone ? nil : (request.positionMs, request.attempts - 1)
+                if !succeeded { NSLog("NuvioCastDlna: Seek not confirmed (%d left)", request.attempts - 1) }
             }
         }
     }
@@ -373,7 +381,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         queue.async { [weak self] in
             guard let self, let renderer = self.connected else { return }
             self.positionMs = positionMs
-            self.pendingSeek = (positionMs, 5)
+            self.pendingSeek = (positionMs, 3)
             self.performPendingSeek(renderer)
             self.notifyChanged()
         }
