@@ -620,7 +620,7 @@ private fun BoxScope.RenderPlaybackOverlays(
                 val requestedMs = if (durationMs > 0L) action.targetMs.coerceAtMost(durationMs - 1) else action.targetMs
                 val seekMs = if (isPartyControlLocked) ownSeekTarget(requestedMs) else requestedMs
                 if (seekMs != null) {
-                    playerController?.seekTo(seekMs)
+                    seekActivePlayerTo(seekMs)
                     scheduleProgressSyncAfterSeek()
                     publishPartyPlayback(positionMs = seekMs)
                     skipIntervalDismissed = true
