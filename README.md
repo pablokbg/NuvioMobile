@@ -4,7 +4,7 @@
 
   # Nuvio Mobile
 
-  Reproductor multimedia multiplataforma con envío a la TV mejorado para iOS.
+  Reproductor multimedia para iOS con envío a la TV.
 
   [Descargar](https://github.com/pablokbg/NuvioMobile/releases/latest) · [Instalación](#instalación) · [Compilación](#compilación) · [English](#english)
 
@@ -12,7 +12,9 @@
 
 ## Descripción
 
-Fork no oficial de [Nuvio](https://github.com/NuvioMedia/NuvioMobile), basado en [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile). Mantiene la aplicación original y corrige la función «Enviar a la TV» en iOS, sin necesidad de instalar software en el receptor.
+Fork no oficial de [Nuvio](https://github.com/NuvioMedia/NuvioMobile), basado en [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile). Mantiene la aplicación original y corrige la función «Enviar a la TV», sin necesidad de instalar software en el receptor.
+
+Este fork solo ofrece soporte para iOS.
 
 ## Características
 
@@ -69,7 +71,7 @@ cd NuvioMobile
 
 ## English
 
-Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting on iOS over DLNA/UPnP, Google Cast and AirPlay. See the compatibility table above for supported containers. This is a preliminary version: validation on a physical iPhone is pending. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
+Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting over DLNA/UPnP, Google Cast and AirPlay. Only iOS is supported. See the compatibility table above for supported containers. This is a preliminary version: validation on a physical iPhone is pending. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
 
 ## Licencia y créditos
 
