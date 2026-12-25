@@ -421,9 +421,13 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private func startPolling(_ renderer: DlnaRenderer) {
         stopPolling()
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + 1, repeating: 1)
+        var ticks = 0
+        timer.schedule(deadline: .now(), repeating: 0.25)
         timer.setEventHandler { [weak self] in
             guard let self else { return }
+            let isSecond = ticks.isMultiple(of: 4)
+            ticks += 1
+            guard isSecond || !self.hasPlayed || self.pendingSeek != nil else { return }
             self.soap(renderer.controlURL, "GetPositionInfo", "<InstanceID>0</InstanceID>") { [weak self] info in
                 guard let self else { return }
                 self.queue.async {
@@ -443,7 +447,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     self.hasPlayed = self.hasPlayed || self.playing
                     self.performPendingSeek(renderer)
                     let isStopped = self.hasPlayed && (state == "STOPPED" || state == "NO_MEDIA_PRESENT")
-                    self.stoppedPolls = isStopped ? self.stoppedPolls + 1 : 0
+                    self.stoppedPolls = isStopped ? self.stoppedPolls + (isSecond ? 1 : 0) : 0
                     if self.stoppedPolls >= 3 {
                         self.endSession()
                         return
