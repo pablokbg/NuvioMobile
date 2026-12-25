@@ -7,7 +7,7 @@ GRADLEW="$ROOT_DIR/gradlew"
 
 ANDROID_APP_ID="com.nuvio.media.fork"
 ANDROID_ACTIVITY=".MainActivity"
-IOS_PROJECT="$ROOT_DIR/iosApp/iosApp.xcodeproj"
+IOS_WORKSPACE="$ROOT_DIR/iosApp/iosApp.xcworkspace"
 IOS_SCHEME="iosApp"
 IOS_DERIVED_DATA_BASE="$ROOT_DIR/build/ios-derived"
 IOS_APP_NAME="Nuvio.app"
@@ -320,7 +320,7 @@ run_ios_simulator() {
 
   echo "Building iOS $distribution debug app for simulator $simulator_id..."
   env NUVIO_IOS_DISTRIBUTION="$distribution" xcodebuild \
-    -project "$IOS_PROJECT" \
+    -workspace "$IOS_WORKSPACE" \
     -scheme "$IOS_SCHEME" \
     -configuration Debug \
     -destination "id=$simulator_id" \
@@ -370,7 +370,7 @@ run_ios_physical() {
 
     echo "Building iOS $distribution debug app for physical device $physical_device_id..."
     env NUVIO_IOS_DISTRIBUTION="$distribution" xcodebuild \
-      -project "$IOS_PROJECT" \
+      -workspace "$IOS_WORKSPACE" \
       -scheme "$IOS_SCHEME" \
       -configuration Debug \
       -destination "id=$physical_device_id" \

@@ -43,7 +43,7 @@ if [[ -n "${NUVIO_KOTLIN_NATIVE_JVMARGS:-}" ]]; then
 fi
 "${build_environment[@]}" \
     xcodebuild \
-    -project iosApp/iosApp.xcodeproj \
+    -workspace iosApp/iosApp.xcworkspace \
     -scheme iosApp \
     -configuration "${configuration}" \
     -sdk iphoneos \
