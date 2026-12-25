@@ -1,106 +1,78 @@
 <div align="center">
 
-  <img src="./Docs/logo.png" alt="Logo" width="300" height="300" />
-  <br />
-  <br />
+  <img src="./Docs/logo.png" alt="Nuvio" width="160" height="160" />
 
-  [![Contributors][contributors-shield]][contributors-url]
-  [![Forks][forks-shield]][forks-url]
-  [![Stargazers][stars-shield]][stars-url]
-  [![Issues][issues-shield]][issues-url]
-  [![License][license-shield]][license-url]
+  # Nuvio Mobile
 
-  <p>
-    A modern media hub for Android and iOS built with Kotlin Multiplatform and Compose Multiplatform.
-    <br />
-    Stremio addon ecosystem • Cross-platform
-  </p>
+  Reproductor multimedia multiplataforma con envío a la TV mejorado para iOS.
+
+  [Descargar](https://github.com/pablokbg/NuvioMobile/releases/latest) · [Instalación](#instalación) · [Compilación](#compilación) · [English](#english)
 
 </div>
 
-> **Unofficial Fork Notice**
->
-> This is an unofficial fork of [NuvioMedia/NuvioMobile](https://github.com/NuvioMedia/NuvioMobile), maintained independently from the upstream project.
+## Descripción
 
-## About
+Fork no oficial de [Nuvio](https://github.com/NuvioMedia/NuvioMobile), basado en [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile). Mantiene la aplicación original y corrige la función «Enviar a la TV» en iOS, sin necesidad de instalar software en el receptor.
 
-Nuvio is the current Kotlin Multiplatform rewrite of the original React Native app. It delivers a shared Compose UI for Android and iOS while keeping the playback-focused experience, collection tools, watch progress flows, downloads, and Stremio addon ecosystem integration that shaped the earlier app.
+## Características
 
-The mobile app is built from a single shared codebase in [composeApp](./composeApp), with native platform entry points for Android and iOS.
+- Detección automática de receptores en la red local.
+- Servidor local para receptores DLNA sin soporte HTTPS, activo solo durante el envío y con direcciones aleatorias.
+- Reanudación desde la última posición de reproducción.
+- Control desde la aplicación y desde los controles multimedia del sistema.
+- Envío en segundo plano y con el dispositivo bloqueado.
+- Notificación de errores de conexión, formato y reproducción.
 
-## Installation
+## Compatibilidad
 
-### Android
+| Protocolo | MP4 | MKV | HLS |
+|---|:---:|:---:|:---:|
+| DLNA / UPnP | ✓ | ✓ | – |
+| Google Cast | Experimental | ✓ | Experimental |
+| AirPlay | Experimental | – | Experimental |
 
-Download the latest Android build from [GitHub Releases](https://github.com/mbpictures/NuvioMobile/releases/latest).
+El contenido se transmite sin recodificar, por lo que el receptor debe admitir los códecs de vídeo y audio originales. «Experimental» indica que la función está implementada, pero pendiente de validación.
 
-### iOS
+> **Versión preliminar.** Validada en el simulador de iOS con receptores físicos. La validación en iPhone está pendiente.
 
-Download the latest iOS build from [GitHub Releases](https://github.com/mbpictures/NuvioMobile/releases/latest) and sideload it to your device, e.g. by using [sidestore](https://sidestore.io/).
+### Hoja de ruta
 
-## Development
+- MKV mediante AirPlay.
+- Conversión de audio DTS y TrueHD.
+- Subtítulos en el receptor.
+
+## Instalación
+
+1. Descarga la IPA desde [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
+2. Fírmala e instálala con [SideStore](https://sidestore.io/) o una herramienta equivalente.
+3. Concede el permiso de red local y conecta el iPhone y el receptor a la misma red.
+
+La IPA se distribuye sin firmar y sin claves de servicios externos; las funciones que dependen de ellas, como la cuenta de Nuvio, no están disponibles. iOS puede restringir la detección DLNA en aplicaciones firmadas con una cuenta gratuita de Apple.
+
+## Compilación
+
+**Requisitos:** macOS, Xcode 27, Java 17, CocoaPods y `ANDROID_HOME` definido (puede apuntar a un directorio vacío).
 
 ```bash
-git clone https://github.com/mbpictures/NuvioMobile.git
+git clone --recurse-submodules -b feature/tv-casting https://github.com/pablokbg/NuvioMobile.git
 cd NuvioMobile
-./scripts/run-mobile.sh android
-# or
-./scripts/run-mobile.sh ios
+./scripts/prepare-ios-dependencies.sh
+(cd iosApp && pod install)
+./scripts/build-ios-ipa.sh
 ```
 
-### Project Structure
+| Directorio | Contenido |
+|---|---|
+| `composeApp/` | Código compartido en Kotlin y Compose Multiplatform |
+| `iosApp/iosApp/Cast/` | Implementación de DLNA, Google Cast y AirPlay |
+| `iosApp/iosAppTests/` | Pruebas de iOS |
 
-- `composeApp/` contains the shared Kotlin Multiplatform and Compose Multiplatform app code.
-- `composeApp/src/commonMain/` contains shared UI, features, repositories, and platform-agnostic logic.
-- `composeApp/src/androidMain/` contains Android-specific integrations.
-- `composeApp/src/iosMain/` contains iOS-specific integrations.
-- `composeApp/src/desktopMain/` contains desktop-specific integrations.
-- `iosApp/` contains the native Xcode project and iOS entry point.
+## English
 
-Useful commands:
+Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting on iOS over DLNA/UPnP, Google Cast and AirPlay. See the compatibility table above for supported containers. This is a preliminary version: validation on a physical iPhone is pending. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
 
-```bash
-./gradlew :composeApp:assembleDebug
-./gradlew :composeApp:compileKotlinIosSimulatorArm64
-./scripts/build-distribution.sh
-```
+## Licencia y créditos
 
-Versioning is driven from `iosApp/Configuration/Version.xcconfig`, which is used as the shared source of truth for both iOS and Android builds.
+Distribuido bajo licencia [GPL-3.0](./LICENSE). Nuvio, su nombre y su logotipo pertenecen a [NuvioMedia](https://github.com/NuvioMedia/NuvioMobile).
 
-## Legal & DMCA
-
-Nuvio functions solely as a client-side interface for browsing metadata and playing media provided by user-installed extensions and/or user-provided sources. It is intended for content the user owns or is otherwise authorized to access.
-
-Nuvio is not affiliated with any third-party extensions, catalogs, sources, or content providers. It does not host, store, or distribute any media content.
-
-For comprehensive legal information, including our full disclaimer, third-party extension policy, and DMCA/Copyright information, please visit our [Legal & Disclaimer Page](https://nuvioapp.space/legal).
-
-## Built With
-
-- Kotlin Multiplatform
-- Compose Multiplatform
-- Kotlin
-- AndroidX Media3
-- AVFoundation and native iOS integrations
-
-## Star History
-
-<a href="https://www.star-history.com/#mbpictures/NuvioMobile&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=mbpictures/NuvioMobile&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=mbpictures/NuvioMobile&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=mbpictures/NuvioMobile&type=date&legend=top-left" />
- </picture>
-</a>
-
-<!-- MARKDOWN LINKS & IMAGES -->
-[contributors-shield]: https://img.shields.io/github/contributors/mbpictures/NuvioMobile.svg?style=for-the-badge
-[contributors-url]: https://github.com/mbpictures/NuvioMobile/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/mbpictures/NuvioMobile.svg?style=for-the-badge
-[forks-url]: https://github.com/mbpictures/NuvioMobile/network/members
-[stars-shield]: https://img.shields.io/github/stars/mbpictures/NuvioMobile.svg?style=for-the-badge
-[stars-url]: https://github.com/mbpictures/NuvioMobile/stargazers
-[issues-shield]: https://img.shields.io/github/issues/mbpictures/NuvioMobile.svg?style=for-the-badge
-[issues-url]: https://github.com/mbpictures/NuvioMobile/issues
-[license-shield]: https://img.shields.io/github/license/mbpictures/NuvioMobile.svg?style=for-the-badge
-[license-url]: https://github.com/mbpictures/NuvioMobile/blob/main/LICENSE
+Nuvio no aloja ni distribuye contenido. Consulta el [aviso legal](https://nuvioapp.space/legal).
