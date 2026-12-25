@@ -213,7 +213,7 @@ final class PlayerNowPlayingController {
                 token: center.togglePlayPauseCommand.addTarget { [weak self] _ in
                     DispatchQueue.main.async {
                         guard let owner = self?.owner else { return }
-                        owner.requestSystemPlaying(!owner.isPlayerPlaying)
+                        owner.requestSystemPlaying(!owner.isSystemPlaying)
                     }
                     return .success
                 }

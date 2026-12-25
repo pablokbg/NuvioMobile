@@ -62,6 +62,10 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
             playerVC?.systemControlHandler = nil
         }
     }
+    func setRemotePlayback(isPlaying: Bool, positionMs: Int64, durationMs: Int64) {
+        playerVC?.setRemotePlayback(.init(isPlaying: isPlaying, positionMs: positionMs, durationMs: durationMs))
+    }
+    func clearRemotePlayback() { playerVC?.setRemotePlayback(nil) }
     func getKeepsPlaybackInBackground() -> Bool {
         playerVC?.keepsPlaybackInBackground ?? false
     }
@@ -307,6 +311,13 @@ final class MPVPlayerViewController: UIViewController {
     private var appliedSubPos: Int?
     private var pictureInPictureController: PlayerPictureInPictureController?
     var systemControlHandler: PlayerSystemControlHandler?
+    struct RemotePlayback {
+        let isPlaying: Bool
+        let positionMs: Int64
+        let durationMs: Int64
+    }
+    private var remotePlayback: RemotePlayback?
+    var isSystemPlaying: Bool { remotePlayback?.isPlaying ?? isPlayerPlaying }
     var keepsPlaybackInBackground: Bool { pictureInPictureController?.keepsPlaybackAlive == true }
     private var lastAppliedDrawableSize: CGSize = .zero
     private var externallyManagedViewSize: CGSize?
@@ -342,6 +353,7 @@ final class MPVPlayerViewController: UIViewController {
     // State (polled from Kotlin every 250ms)
     var isPlayerLoading: Bool = true
     var isPlayerPlaying: Bool = false
+    private var resumesOnForeground = true
     var isPlayerEnded: Bool = false
     var durationMs: Int64 = 0
     var positionMs: Int64 = 0
@@ -632,6 +644,7 @@ final class MPVPlayerViewController: UIViewController {
 
     @objc private func enterBackground() {
         guard mpv != nil else { return }
+        resumesOnForeground = isPlayerPlaying
         if pictureInPictureController?.enteredBackground() == true { return }
         pauseBackgroundPlayback()
     }
@@ -650,7 +663,7 @@ final class MPVPlayerViewController: UIViewController {
         let wasInPictureInPicture = pictureInPictureController?.enteredForeground() == true
         if wasInPictureInPicture { return }
         restoreBackgroundVideo()
-        playPlayback()
+        if resumesOnForeground { playPlayback() }
     }
 
     // MARK: - Playback API
@@ -1140,8 +1153,25 @@ final class MPVPlayerViewController: UIViewController {
         }
     }
 
+    func setRemotePlayback(_ playback: RemotePlayback?) {
+        guard mpv != nil else { return }
+        let changed = (remotePlayback == nil) != (playback == nil)
+        remotePlayback = playback
+        syncNowPlayingPlaybackState(isPlaying: isPlayerPlaying, force: changed)
+    }
+
     private func syncNowPlayingPlaybackState(isPlaying: Bool, force: Bool = false) {
         pictureInPictureController?.updatePlaybackState()
+        if let remotePlayback {
+            nowPlayingController.syncPlayback(
+                positionMs: remotePlayback.positionMs,
+                durationMs: remotePlayback.durationMs > 0 ? remotePlayback.durationMs : durationMs,
+                isPlaying: remotePlayback.isPlaying,
+                playbackSpeed: 1,
+                force: force
+            )
+            return
+        }
         nowPlayingController.syncPlayback(
             positionMs: positionMs,
             durationMs: durationMs,

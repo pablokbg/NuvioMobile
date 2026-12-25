@@ -30,6 +30,7 @@ import com.nuvio.app.features.autosync.AutoSyncMpvCoordinator
 import com.nuvio.app.features.autosync.AutoSyncMpvEngineController
 import com.nuvio.app.features.audiosync.createIosAudioSyncFallback
 import com.nuvio.app.features.autosync.IosAutoSyncMpvPlatform
+import com.nuvio.app.features.player.cast.CastPlaybackSnapshot
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.delay
@@ -97,6 +98,14 @@ actual fun PlatformPlayerSurface(
 
             override fun setSystemControlHandler(handler: PlayerSystemControlHandler?) {
                 bridge.setSystemControlHandler(handler)
+            }
+
+            override fun setRemotePlayback(snapshot: CastPlaybackSnapshot?) {
+                if (snapshot == null) {
+                    bridge.clearRemotePlayback()
+                } else {
+                    bridge.setRemotePlayback(snapshot.isPlaying, snapshot.positionMs, snapshot.durationMs)
+                }
             }
 
             override fun play() {

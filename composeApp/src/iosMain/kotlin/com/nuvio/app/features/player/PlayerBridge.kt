@@ -22,6 +22,8 @@ interface NuvioPlayerBridge {
     fun seekTo(positionMs: Long)
     fun seekBy(offsetMs: Long)
     fun setSystemControlHandler(handler: PlayerSystemControlHandler?)
+    fun setRemotePlayback(isPlaying: Boolean, positionMs: Long, durationMs: Long)
+    fun clearRemotePlayback()
     fun getKeepsPlaybackInBackground(): Boolean
     fun retry()
     fun updateNowPlayingMetadata(

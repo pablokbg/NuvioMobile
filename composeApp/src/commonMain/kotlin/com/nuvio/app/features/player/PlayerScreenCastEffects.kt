@@ -56,6 +56,12 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
             }
     }
 
+    LaunchedEffect(cast, playerController) {
+        val source = playerController as? PlayerSystemControlSource ?: return@LaunchedEffect
+        snapshotFlow { cast.playbackSnapshot.takeIf { cast.isCasting } }
+            .collect { source.setRemotePlayback(it) }
+    }
+
     // While casting, mirror the receiver's progress into the local controls; when casting stops,
     // resume local playback from where the TV left off.
     LaunchedEffect(cast) {
@@ -83,8 +89,14 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
 
 internal fun PlayerScreenRuntime.toggleCastPlayback(): Boolean {
     val cast = castController?.takeIf { it.isCasting } ?: return false
-    if (cast.playbackSnapshot.isPlaying) cast.pause() else cast.play()
+    setCastPlaying(!cast.playbackSnapshot.isPlaying)
     controlsVisible = true
+    return true
+}
+
+internal fun PlayerScreenRuntime.setCastPlaying(playing: Boolean): Boolean {
+    val cast = castController?.takeIf { it.isCasting } ?: return false
+    if (playing) cast.play() else cast.pause()
     return true
 }
 

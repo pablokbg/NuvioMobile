@@ -44,6 +44,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var pollTimer: DispatchSourceTimer?
     private var searchTimer: DispatchSourceTimer?
     private var server: CastMediaServer?
+    private let keepAlive = CastKeepAlive()
     private lazy var searcher = SsdpSearcher(queue: queue) { [weak self] in self?.handleSsdp($0) }
     private var loadId = 0
     private var hasPlayed = false
@@ -290,6 +291,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             self.queue.async {
                 self.server?.stop()
                 self.server = server
+                self.keepAlive.start()
                 server.start { url in completion(url.map { ($0, source.contentType) }) }
             }
         }
@@ -371,6 +373,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         }
         server?.stop()
         server = nil
+        keepAlive.stop()
         connected = nil
         casting = false
         playing = false

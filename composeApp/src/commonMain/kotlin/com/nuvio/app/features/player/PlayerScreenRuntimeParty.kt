@@ -258,12 +258,14 @@ internal fun PlayerScreenRuntime.BindPartyEffects() {
         // System controls follow the same party rules as the in-player controls.
         source?.setSystemControlHandler(object : PlayerSystemControlHandler {
             override fun handleSetPlaying(playing: Boolean): Boolean {
+                if (setCastPlaying(playing)) return true
                 if (!isPartySynced) return false
                 setPlaybackPlaying(playing)
                 return true
             }
 
             override fun handleSeekTo(positionMs: Long): Boolean {
+                if (seekCastTo(positionMs)) return true
                 if (!isPartySynced) return false
                 val targetMs = if (isPartyControlLocked) ownSeekTarget(positionMs) else positionMs
                 if (targetMs != null) {
@@ -275,6 +277,7 @@ internal fun PlayerScreenRuntime.BindPartyEffects() {
             }
 
             override fun handleSeekBy(offsetMs: Long): Boolean {
+                if (seekCastBy(offsetMs)) return true
                 if (!isPartySynced) return false
                 this@BindPartyEffects.seekBy(offsetMs)
                 return true

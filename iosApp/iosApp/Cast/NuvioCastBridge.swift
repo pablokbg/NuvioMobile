@@ -15,6 +15,7 @@ enum NuvioCastRegistration {
         let criteria = GCKDiscoveryCriteria(applicationID: kGCKDefaultMediaReceiverApplicationID)
         let options = GCKCastOptions(discoveryCriteria: criteria)
         options.physicalVolumeButtonsWillControlDeviceVolume = true
+        options.suspendSessionsWhenBackgrounded = false
         GCKCastContext.setSharedInstanceWith(options)
         didInitContext = true
     }
@@ -31,6 +32,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
     private weak var listenerRef: CastBridgeListener?
     private var remoteClient: GCKRemoteMediaClient?
+    private let keepAlive = CastKeepAlive()
     private var start: CastStart?
     private var startTimer: Timer?
     private var lastPositionMs: Int64 = 0
@@ -156,6 +158,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
         bindRemoteClient(client)
         self.start = start
+        keepAlive.start()
         let request = client.loadMedia(with: requestBuilder.build())
         request.delegate = self
         loadRequestID = request.requestID
@@ -270,6 +273,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
     private func unbindRemoteClient() {
         startTimer?.invalidate()
+        keepAlive.stop()
         start = nil
         lastPositionMs = 0
         remoteClient?.remove(self)

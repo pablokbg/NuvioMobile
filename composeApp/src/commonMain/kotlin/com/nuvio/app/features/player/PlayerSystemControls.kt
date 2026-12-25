@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.cast.CastPlaybackSnapshot
+
 /** Handles playback requests from system controls (PiP, Now Playing). False keeps the local path. */
 interface PlayerSystemControlHandler {
     fun handleSetPlaying(playing: Boolean): Boolean
@@ -11,4 +13,5 @@ interface PlayerSystemControlHandler {
 interface PlayerSystemControlSource {
     val keepsPlaybackInBackground: Boolean
     fun setSystemControlHandler(handler: PlayerSystemControlHandler?)
+    fun setRemotePlayback(snapshot: CastPlaybackSnapshot?)
 }
