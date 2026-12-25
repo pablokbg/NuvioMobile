@@ -25,6 +25,13 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private weak var listenerRef: CastBridgeListener?
     private let queue = DispatchQueue(label: "com.nuvio.dlna")
     private let session = URLSession(configuration: .default)
+    private let descriptionSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 2
+        return URLSession(configuration: configuration)
+    }()
+    private var pendingDescriptions: Set<String> = []
+    private var searchTicks = 0
 
     private var group: NWConnectionGroup?
     private var renderers: [DlnaRenderer] = []
@@ -77,8 +84,9 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private func startSearchTimer() {
         searchTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now(), repeating: 3)
-        timer.setEventHandler { [weak self] in self?.sendMSearch() }
+        searchTicks = 0
+        timer.schedule(deadline: .now(), repeating: 0.25)
+        timer.setEventHandler { [weak self] in self?.searchTick() }
         searchTimer = timer
         timer.resume()
     }
@@ -108,8 +116,15 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         }
     }
 
+    private func searchTick() {
+        defer { searchTicks += 1 }
+        if searchTicks < 8 || searchTicks.isMultiple(of: 2) { sendMSearch() }
+    }
+
     private func sendMSearch() {
-        searcher.search(target: mediaRenderer, host: ssdpHost, port: ssdpPort)
+        for target in [mediaRenderer, avTransport] {
+            searcher.search(target: target, host: ssdpHost, port: ssdpPort)
+        }
     }
 
     private func handleSsdp(_ response: String) {
@@ -118,10 +133,12 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func fetchRenderer(_ descriptionUrl: String) {
-        guard let url = URL(string: descriptionUrl) else { return }
-        session.dataTask(with: url) { [weak self] data, _, _ in
-            guard let self, let data, let xml = String(data: data, encoding: .utf8) else { return }
+        guard let url = URL(string: descriptionUrl), pendingDescriptions.insert(descriptionUrl).inserted else { return }
+        descriptionSession.dataTask(with: url) { [weak self] data, _, _ in
+            guard let self else { return }
             self.queue.async {
+                self.pendingDescriptions.remove(descriptionUrl)
+                guard let data, let xml = String(data: data, encoding: .utf8) else { return }
                 let udn = (self.extractTag(xml, "UDN")?.trimmingCharacters(in: .whitespacesAndNewlines))
                     .flatMap { $0.isEmpty ? nil : $0 } ?? descriptionUrl
                 guard let controlPath = self.findAvTransportControlUrl(xml) else { return }
