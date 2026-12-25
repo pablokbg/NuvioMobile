@@ -13,6 +13,7 @@ enum class CastFailure(val code: Int) {
     Unsupported(2),
     Playback(3),
     NoVideo(4),
+    SourceRejected(5),
     ;
 
     companion object {
@@ -53,6 +54,9 @@ data class CastMediaRequest(
     val contentType: String? = null,
     val headers: Map<String, String> = emptyMap(),
     val startPositionMs: Long = 0L,
+    val audioTrackIndex: Int = -1,
+    val audioLanguage: String? = null,
+    val contentId: String? = null,
 )
 
 /** Snapshot of remote playback on the connected receiver, mirrored back to the local UI. */

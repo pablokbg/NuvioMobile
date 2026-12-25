@@ -168,6 +168,8 @@ import com.nuvio.app.features.player.sanitizePlaybackResponseHeaders
 import com.nuvio.app.features.player.prepareExternalPlayerLaunch
 import com.nuvio.app.features.player.LockPlayerToLandscape
 import com.nuvio.app.features.player.HidePlayerSystemBars
+import com.nuvio.app.features.player.cast.CastFailuresOutsidePlayer
+import com.nuvio.app.features.player.cast.CastHomeControl
 import com.nuvio.app.features.player.rememberExternalPlayerLauncher
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.settings.AccountSettingsScreen
@@ -2335,6 +2337,12 @@ internal fun MainAppContent(
                     .align(Alignment.BottomCenter)
                     .zIndex(15f),
             )
+
+            if (initialHomeReady && currentRoute is TabsRoute && selectedTab == AppScreenTab.Home) {
+                CastHomeControl(modifier = Modifier.zIndex(16f))
+            }
+
+            CastFailuresOutsidePlayer(playerVisible = currentRoute is PlayerRoute || visiblePlayerEntries > 0)
 
             NuvioToastHost(
                 modifier = Modifier

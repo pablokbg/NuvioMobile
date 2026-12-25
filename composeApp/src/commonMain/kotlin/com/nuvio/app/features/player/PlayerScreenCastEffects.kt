@@ -3,16 +3,10 @@ package com.nuvio.app.features.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
-import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.player.cast.CastConnectionState
 import com.nuvio.app.features.player.cast.CastFailure
-import com.nuvio.app.features.player.cast.CastMediaRequest
-import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.cast_error_connection
-import nuvio.composeapp.generated.resources.cast_error_no_video
-import nuvio.composeapp.generated.resources.cast_error_playback
-import nuvio.composeapp.generated.resources.cast_error_unsupported
-import org.jetbrains.compose.resources.getString
+import com.nuvio.app.features.player.cast.showCastFailure
+import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
 
 @Composable
@@ -20,36 +14,48 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
     val cast = castController ?: return
 
     LaunchedEffect(cast) {
+        val attempts = CastSourceAttempts()
+        launch {
+            snapshotFlow { cast.connectionState to activeSourceUrl }.collect { attempts.reset() }
+        }
         cast.failures.collect { failure ->
-            NuvioToastController.show(
-                getString(
-                    when (failure) {
-                        CastFailure.Connection -> Res.string.cast_error_connection
-                        CastFailure.Unsupported -> Res.string.cast_error_unsupported
-                        CastFailure.Playback -> Res.string.cast_error_playback
-                        CastFailure.NoVideo -> Res.string.cast_error_no_video
-                    },
-                ),
-            )
+            if (failure == CastFailure.SourceRejected) {
+                if (castNextSource(cast, attempts)) return@collect
+                cast.disconnect()
+            }
+            showCastFailure(failure)
         }
     }
 
     // When a receiver connects, hand it the current stream at the local position and pause locally
     // so playback doesn't run in two places at once.
     LaunchedEffect(cast) {
-        snapshotFlow { cast.connectionState to cast.isCasting }
-            .collect { (state, casting) ->
-                if (state == CastConnectionState.Connected && !casting) {
+        var sentSourceUrl: String? = null
+        snapshotFlow { Triple(cast.connectionState, cast.isCasting, activeSourceUrl) }
+            .collect { (state, casting, sourceUrl) ->
+                if (state != CastConnectionState.Connected) {
+                    sentSourceUrl = null
+                    return@collect
+                }
+                if (sourceUrl.isBlank()) return@collect
+                val alreadyOnReceiver = casting && when (sentSourceUrl) {
+                    null -> cast.isPlayingContent(playbackSession.videoId)
+                    else -> sentSourceUrl == sourceUrl
+                }
+                val isNewSource = sentSourceUrl != sourceUrl
+                sentSourceUrl = sourceUrl
+                if (!alreadyOnReceiver) {
                     cast.loadMedia(
-                        CastMediaRequest(
-                            url = activeSourceUrl,
-                            title = title,
-                            subtitle = activeStreamTitle,
-                            posterUrl = poster ?: background,
+                        castMediaRequest(
+                            url = sourceUrl,
+                            streamTitle = activeStreamTitle,
                             headers = activeSourceHeaders,
-                            startPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L),
+                            positionMs = castStartPositionMs,
+                            audioTrackIndex = selectedCastAudio?.let(audioTracks::indexOf) ?: -1,
                         ),
                     )
+                }
+                if (isNewSource || !alreadyOnReceiver) {
                     shouldPlay = false
                     playerController?.pause()
                 }
@@ -65,27 +71,35 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
     // While casting, mirror the receiver's progress into the local controls; when casting stops,
     // resume local playback from where the TV left off.
     LaunchedEffect(cast) {
-        var previouslyCasting = false
-        snapshotFlow { cast.isCasting to cast.playbackSnapshot }
-            .collect { (casting, snap) ->
-                if (casting) {
+        var wasMirroring = false
+        snapshotFlow { Triple(cast.isCasting, cast.isPlayingContent(playbackSession.videoId), cast.playbackSnapshot) }
+            .collect { (casting, mirrors, snap) ->
+                if (mirrors) {
                     playbackSnapshot = playbackSnapshot.copy(
                         isPlaying = snap.isPlaying,
                         isLoading = snap.isBuffering,
                         positionMs = snap.positionMs,
                         durationMs = if (snap.durationMs > 0L) snap.durationMs else playbackSnapshot.durationMs,
                     )
+                    playbackSnapshotKey = activePlaybackKey
                     playbackSnapshotMark = TimeSource.Monotonic.markNow()
-                } else if (previouslyCasting) {
+                    initialLoadCompleted = true
+                    initialSeekApplied = true
+                    wasMirroring = true
+                } else if (!casting && wasMirroring) {
                     val resumeMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
                     playerController?.seekTo(resumeMs)
                     shouldPlay = true
                     playerController?.play()
+                    wasMirroring = false
                 }
-                previouslyCasting = casting
             }
     }
 }
+
+private val PlayerScreenRuntime.castStartPositionMs: Long
+    get() = playbackSnapshot.positionMs.takeIf { it > 0L && initialSeekApplied && playbackSnapshotKey == activePlaybackKey }
+        ?: activeInitialPositionMs.coerceAtLeast(0L)
 
 internal fun PlayerScreenRuntime.toggleCastPlayback(): Boolean {
     val cast = castController?.takeIf { it.isCasting } ?: return false

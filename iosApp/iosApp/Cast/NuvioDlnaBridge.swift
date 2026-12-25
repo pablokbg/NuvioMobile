@@ -32,6 +32,10 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     }()
     private var pendingDescriptions: Set<String> = []
     private var searchTicks = 0
+    private var isPicking = false
+    private var isWatching = false
+    private var lastSeen: [String: TimeInterval] = [:]
+    private static let expiry: TimeInterval = 20
 
     private var group: NWConnectionGroup?
     private var renderers: [DlnaRenderer] = []
@@ -67,11 +71,35 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     func startDiscovery() {
-        queue.async { [weak self] in self?.startSsdp() }
+        queue.async { [weak self] in
+            self?.isPicking = true
+            self?.startSsdp()
+        }
     }
 
     func stopDiscovery() {
-        queue.async { [weak self] in self?.stopSsdp() }
+        queue.async { [weak self] in
+            self?.isPicking = false
+            self?.stopSsdpIfUnused()
+        }
+    }
+
+    func watchReceivers(enabled: Bool) {
+        queue.async { [weak self] in
+            guard let self, self.isWatching != enabled else { return }
+            self.isWatching = enabled
+            if enabled {
+                if !self.isPicking { self.startSsdp() }
+            } else {
+                self.stopSsdpIfUnused()
+            }
+        }
+    }
+
+    func hasReceivers() -> Bool { queue.sync { !renderers.isEmpty } }
+
+    private func stopSsdpIfUnused() {
+        if !isPicking, !isWatching { stopSsdp() }
     }
 
     private func stopSsdp() {
@@ -119,7 +147,16 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
 
     private func searchTick() {
         defer { searchTicks += 1 }
-        if searchTicks < 8 || searchTicks.isMultiple(of: 2) { sendMSearch() }
+        if searchTicks < 8 || searchTicks.isMultiple(of: isPicking ? 2 : 16) { sendMSearch() }
+        removeExpired()
+    }
+
+    private func removeExpired() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard searchTicks > 80 else { return }
+        let count = renderers.count
+        renderers.removeAll { $0.udn != connected?.udn && now - (lastSeen[$0.udn] ?? 0) > Self.expiry }
+        if renderers.count != count { notifyChanged() }
     }
 
     private func sendMSearch() {
@@ -146,6 +183,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                 guard let controlURL = self.resolveURL(descriptionUrl, xml, controlPath) else { return }
                 let name = (self.extractTag(xml, "friendlyName")?.trimmingCharacters(in: .whitespacesAndNewlines))
                     .flatMap { $0.isEmpty ? nil : $0 } ?? "DLNA renderer"
+                self.lastSeen[udn] = ProcessInfo.processInfo.systemUptime
                 let renderer = DlnaRenderer(udn: udn, name: name, controlURL: controlURL)
                 if let index = self.renderers.firstIndex(where: { $0.udn == udn }) {
                     if self.renderers[index].controlURL == controlURL { return }
@@ -237,6 +275,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         contentType: String,
         startPositionMs: Int64,
         headersJson: String,
+        audioTrackIndex: Int32,
+        audioLanguage: String
     ) {
         queue.async { [weak self] in
             guard let self, let renderer = self.connected else { return }
@@ -244,8 +284,11 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             let current = self.loadId
             self.server?.stop()
             self.server = nil
+            self.stopPolling()
             self.positionMs = startPositionMs
+            self.durationMs = 0
             self.casting = true
+            self.playing = false
             self.buffering = true
             self.hasPlayed = false
             self.stoppedPolls = 0
@@ -424,6 +467,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private func startPolling(_ renderer: DlnaRenderer) {
         stopPolling()
         let timer = DispatchSource.makeTimerSource(queue: queue)
+        let current = loadId
         var ticks = 0
         timer.schedule(deadline: .now(), repeating: 0.25)
         timer.setEventHandler { [weak self] in
@@ -434,7 +478,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             self.soap(renderer.controlURL, "GetPositionInfo", "<InstanceID>0</InstanceID>") { [weak self] info in
                 guard let self else { return }
                 self.queue.async {
-                    guard self.casting, self.hasPlayed, let info else { return }
+                    guard self.casting, self.loadId == current, self.hasPlayed, let info else { return }
                     let position = self.parseTime(self.extractTag(info, "RelTime"))
                     if position > 0, self.pendingSeek == nil { self.positionMs = position }
                     self.durationMs = self.parseTime(self.extractTag(info, "TrackDuration"))
@@ -444,7 +488,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                 guard let self else { return }
                 self.queue.async {
                     let state = self.extractTag(transport ?? "", "CurrentTransportState") ?? ""
-                    guard self.casting else { return }
+                    guard self.casting, self.loadId == current else { return }
                     self.playing = state == "PLAYING"
                     self.buffering = state.hasSuffix("TRANSITIONING")
                     self.hasPlayed = self.hasPlayed || self.playing

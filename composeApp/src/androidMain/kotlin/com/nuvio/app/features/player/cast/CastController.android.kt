@@ -382,3 +382,6 @@ actual fun rememberCastController(): CastController? {
     }
     return controller
 }
+
+@Composable
+internal actual fun rememberSharedCastController(): CastController? = null

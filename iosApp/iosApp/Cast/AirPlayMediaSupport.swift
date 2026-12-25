@@ -6,6 +6,7 @@ enum CastFailureCode: Int32 {
     case unsupported = 2
     case playback = 3
     case noVideo = 4
+    case sourceRejected = 5
 }
 
 enum AirPlayMediaSupport {

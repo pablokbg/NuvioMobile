@@ -23,10 +23,14 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
 
     private weak var listenerRef: CastBridgeListener?
     private let routePicker = AirPlayRoutePicker()
+    private lazy var receivers = AirPlayReceiverBrowser { [weak self] in self?.notifyChanged() }
     private var phase = Phase.idle
     private var routeObserver: NSObjectProtocol?
     private var routeName = ""
-    private var player: AVPlayer?
+    private let audioHold = CastAudioHold()
+    private var player: AVPlayer? {
+        didSet { audioHold.isHeld = player != nil }
+    }
     private var observations: [NSKeyValueObservation] = []
     private var itemObservers: [NSObjectProtocol] = []
     private var timeObserver: Any?
@@ -37,6 +41,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
 
     func setListener(listener: CastBridgeListener?) { listenerRef = listener }
 
+    func watchReceivers(enabled: Bool) { enabled ? receivers.start() : receivers.stop() }
+    func hasReceivers() -> Bool { receivers.hasReceivers }
     func startDiscovery() {}
     func stopDiscovery() {}
     func getDeviceCount() -> Int32 { 1 }
@@ -83,7 +89,9 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         posterUrl: String,
         contentType: String,
         startPositionMs: Int64,
-        headersJson: String
+        headersJson: String,
+        audioTrackIndex: Int32,
+        audioLanguage: String
     ) {
         guard phase == .connected else { return }
         phase = .casting

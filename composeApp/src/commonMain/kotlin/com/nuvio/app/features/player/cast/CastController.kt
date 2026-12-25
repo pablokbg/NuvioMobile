@@ -27,11 +27,17 @@ interface CastController {
     /** True once media has been handed to the receiver and remote playback is the source of truth. */
     val isCasting: Boolean
 
+    val hasReceivers: Boolean get() = false
+
     /** Latest remote playback snapshot, used to mirror progress into the local controls. */
     val playbackSnapshot: CastPlaybackSnapshot
 
     val failures: Flow<CastFailure>
         get() = emptyFlow()
+
+    fun isPlayingContent(contentId: String): Boolean = isCasting
+
+    fun watchReceivers(enabled: Boolean) = Unit
 
     /** Begin scanning for receivers (call when the picker opens). Safe to call repeatedly. */
     fun startDiscovery()
@@ -59,3 +65,6 @@ interface CastController {
  */
 @Composable
 expect fun rememberCastController(): CastController?
+
+@Composable
+internal expect fun rememberSharedCastController(): CastController?

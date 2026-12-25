@@ -5,3 +5,6 @@ import androidx.compose.runtime.Composable
 /** Desktop has no Cast/Chromecast support; the player surface already targets the local display. */
 @Composable
 actual fun rememberCastController(): CastController? = null
+
+@Composable
+internal actual fun rememberSharedCastController(): CastController? = null

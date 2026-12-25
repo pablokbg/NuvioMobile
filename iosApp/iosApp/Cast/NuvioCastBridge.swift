@@ -33,6 +33,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private weak var listenerRef: CastBridgeListener?
     private var remoteClient: GCKRemoteMediaClient?
     private let keepAlive = CastKeepAlive()
+    private let source = CastReceiverSource()
     private var start: CastStart?
     private var startTimer: Timer?
     private var lastPositionMs: Int64 = 0
@@ -83,6 +84,9 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         discoveryManager.passiveScan = true
     }
 
+    func watchReceivers(enabled: Bool) {}
+    func hasReceivers() -> Bool { discoveryManager.deviceCount > 0 }
+
     func getDeviceCount() -> Int32 { Int32(discoveryManager.deviceCount) }
     func getDeviceId(at: Int32) -> String { device(at)?.deviceID ?? "" }
     func getDeviceName(at: Int32) -> String { device(at)?.friendlyName ?? "" }
@@ -129,36 +133,57 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         contentType: String,
         startPositionMs: Int64,
         headersJson: String,
+        audioTrackIndex: Int32,
+        audioLanguage: String
     ) {
-        // Receivers fetch the URL themselves and can't send headers; route header-authenticated
-        // streams through the local proxy. contentType stays derived from the real URL.
-        let effectiveUrl = CastHttpProxy.shared.rewriteIfNeeded(url: url, headersJson: headersJson) ?? url
-        guard let client = sessionManager.currentCastSession?.remoteMediaClient,
-              let mediaURL = URL(string: effectiveUrl) else { return }
-
+        guard let session = sessionManager.currentCastSession, let client = session.remoteMediaClient else { return }
         let metadata = GCKMediaMetadata(metadataType: .movie)
         metadata.setString(title, forKey: kGCKMetadataKeyTitle)
-        if !subtitle.isEmpty {
-            metadata.setString(subtitle, forKey: kGCKMetadataKeySubtitle)
-        }
+        if !subtitle.isEmpty { metadata.setString(subtitle, forKey: kGCKMetadataKeySubtitle) }
         if !posterUrl.isEmpty, let posterURL = URL(string: posterUrl) {
             metadata.addImage(GCKImage(url: posterURL, width: 480, height: 720))
         }
 
-        let infoBuilder = GCKMediaInformationBuilder(contentURL: mediaURL)
-        infoBuilder.streamType = .buffered
-        infoBuilder.contentType = contentType
-        infoBuilder.metadata = metadata
+        bindRemoteClient(client)
+        loadRequestID = nil
+        seekRequestID = nil
+        start = CastStart(positionMs: startPositionMs, contentType: contentType)
+        keepAlive.start()
+        watchStart()
+        notifyChanged()
+        source.prepare(
+            url: url,
+            contentType: contentType,
+            headersJson: headersJson,
+            audio: CastAudioChoice(index: Int(audioTrackIndex), language: audioLanguage),
+            receiver: session.device.networkAddress.ipAddress
+        ) { [weak self] media in
+            guard let self, let position = self.start?.positionMs else { return }
+            self.open(media, metadata: metadata, positionMs: position, client: client)
+        }
+    }
 
+    private func open(
+        _ media: CastReceiverMedia,
+        metadata: GCKMediaMetadata,
+        positionMs: Int64,
+        client: GCKRemoteMediaClient
+    ) {
+        let infoBuilder = GCKMediaInformationBuilder(contentURL: media.url)
+        infoBuilder.streamType = .buffered
+        infoBuilder.contentType = media.contentType
+        infoBuilder.metadata = metadata
+        if media.isConverted {
+            infoBuilder.hlsSegmentFormat = .FMP4
+            infoBuilder.hlsVideoSegmentFormat = .FMP4
+        }
+
+        let start = CastStart(positionMs: positionMs, contentType: media.contentType)
         let requestBuilder = GCKMediaLoadRequestDataBuilder()
         requestBuilder.mediaInformation = infoBuilder.build()
         requestBuilder.autoplay = true
-        let start = CastStart(positionMs: startPositionMs, contentType: contentType)
         requestBuilder.startTime = TimeInterval(start.loadPositionMs) / 1000.0
-
-        bindRemoteClient(client)
         self.start = start
-        keepAlive.start()
         let request = client.loadMedia(with: requestBuilder.build())
         request.delegate = self
         loadRequestID = request.requestID
@@ -194,7 +219,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             startTimer?.invalidate()
             notifyChanged()
         case .timedOut:
-            fail(.playback)
+            rejectSource()
         case .wait, .none:
             break
         }
@@ -206,10 +231,17 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         return client.seek(with: options)
     }
 
-    private func fail(_ failure: CastFailureCode) {
+    private func rejectSource() {
         startTimer?.invalidate()
-        sessionManager.endSessionAndStopCasting(true)
-        listenerRef?.onCastFailure(code: failure.rawValue)
+        source.stop()
+        loadRequestID = nil
+        seekRequestID = nil
+        let positionMs = start?.isPending == true ? start?.positionMs : lastPositionMs
+        start = CastStart(positionMs: positionMs ?? 0, contentType: "")
+        notifyChanged()
+        DispatchQueue.main.async { [weak self] in
+            self?.listenerRef?.onCastFailure(code: CastFailureCode.sourceRejected.rawValue)
+        }
     }
 
     func play() { remoteClient?.play() }
@@ -273,6 +305,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
     private func unbindRemoteClient() {
         startTimer?.invalidate()
+        source.stop()
         keepAlive.stop()
         start = nil
         lastPositionMs = 0
@@ -322,7 +355,7 @@ extension NuvioCastBridgeImpl: GCKRemoteMediaClientListener {
             case .interrupted, .cancelled:
                 sessionManager.endSession()
             case .error:
-                fail(.playback)
+                rejectSource()
             default:
                 break
             }
@@ -344,7 +377,7 @@ extension NuvioCastBridgeImpl: GCKRequestDelegate {
     func request(_ request: GCKRequest, didFailWithError error: GCKError) {
         if request.requestID == loadRequestID {
             NSLog("NuvioCast: load rejected (%ld)", error.code)
-            fail(.playback)
+            rejectSource()
         } else if request.requestID == seekRequestID {
             start?.seekFinished(succeeded: false)
         }

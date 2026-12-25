@@ -33,6 +33,7 @@ final class PlayerAudioSessionController: NSObject, CXCallObserverDelegate {
             NotificationCenter.default.removeObserver(interruptionObserver)
             self.interruptionObserver = nil
         }
+        guard !CastAudioHold.isActive else { return }
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         } catch {

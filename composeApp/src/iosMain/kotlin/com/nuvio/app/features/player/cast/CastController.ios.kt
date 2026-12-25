@@ -1,11 +1,9 @@
 package com.nuvio.app.features.player.cast
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.nuvio.app.features.player.sanitizePlaybackHeaders
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +30,9 @@ interface NuvioCastBridge {
     fun getDeviceName(at: Int): String
     fun getDeviceModel(at: Int): String
 
+    fun watchReceivers(enabled: Boolean)
+    fun hasReceivers(): Boolean
+
     fun connect(deviceId: String)
     fun disconnect()
 
@@ -47,6 +48,8 @@ interface NuvioCastBridge {
         contentType: String,
         startPositionMs: Long,
         headersJson: String,
+        audioTrackIndex: Int,
+        audioLanguage: String,
     )
 
     fun play()
@@ -120,8 +123,9 @@ private fun encodeCastHeaders(headers: Map<String, String>): String {
 
 private class IosCastController(
     private val bridge: NuvioCastBridge,
-    private val endsWithPlayer: Boolean = false,
 ) : CastController {
+
+    private var contentId: String? = null
 
     private val failureFlow = MutableSharedFlow<CastFailure>(extraBufferCapacity = 4)
     override val failures: Flow<CastFailure> = failureFlow
@@ -138,6 +142,9 @@ private class IosCastController(
     override var isCasting by mutableStateOf(false)
         private set
 
+    override var hasReceivers by mutableStateOf(false)
+        private set
+
     override var playbackSnapshot by mutableStateOf(CastPlaybackSnapshot())
         private set
 
@@ -148,15 +155,14 @@ private class IosCastController(
         }
     }
 
-    fun attach() {
+    init {
         bridge.setListener(listener)
         sync()
     }
 
-    fun detach() {
-        bridge.setListener(null)
-        if (endsWithPlayer) bridge.destroy()
-    }
+    override fun isPlayingContent(contentId: String): Boolean = isCasting && this.contentId == contentId
+
+    override fun watchReceivers(enabled: Boolean) = bridge.watchReceivers(enabled)
 
     override fun startDiscovery() {
         bridge.startDiscovery()
@@ -176,6 +182,8 @@ private class IosCastController(
     }
 
     override fun loadMedia(request: CastMediaRequest) {
+        contentId = request.contentId
+        playbackSnapshot = CastPlaybackSnapshot(isBuffering = true, positionMs = request.startPositionMs)
         bridge.loadMedia(
             url = request.url,
             title = request.title,
@@ -184,6 +192,8 @@ private class IosCastController(
             contentType = request.contentType ?: guessCastContentType(request.url),
             startPositionMs = request.startPositionMs,
             headersJson = encodeCastHeaders(request.headers),
+            audioTrackIndex = request.audioTrackIndex,
+            audioLanguage = request.audioLanguage.orEmpty(),
         )
     }
 
@@ -195,6 +205,7 @@ private class IosCastController(
         connectionState = mapState(bridge.getConnectionState())
         connectedDeviceName = bridge.getConnectedDeviceName().ifBlank { null }
         isCasting = bridge.isCasting()
+        hasReceivers = bridge.hasReceivers()
         playbackSnapshot = CastPlaybackSnapshot(
             isPlaying = bridge.getIsPlaying(),
             isBuffering = bridge.getIsBuffering(),
@@ -269,9 +280,12 @@ private class CombinedIosCastController(
 
     override val failures: Flow<CastFailure> = backends.map { it.failures }.merge()
 
-    fun attach() = backends.forEach { it.attach() }
+    override fun isPlayingContent(contentId: String): Boolean = active?.isPlayingContent(contentId) == true
 
-    fun detach() = backends.forEach { it.detach() }
+    override val hasReceivers: Boolean
+        get() = backends.any { it.hasReceivers }
+
+    override fun watchReceivers(enabled: Boolean) = backends.forEach { it.watchReceivers(enabled) }
 
     override fun startDiscovery() = backends.forEach { it.startDiscovery() }
 
@@ -307,19 +321,15 @@ private class CombinedIosCastController(
     }
 }
 
-@Composable
-actual fun rememberCastController(): CastController? {
-    val controller = remember {
-        val cast = NuvioCastBridgeFactory.create()?.let { IosCastController(it) }
-        val dlna = NuvioDlnaBridgeFactory.create()?.let { IosCastController(it, endsWithPlayer = true) }
-        val airPlay = NuvioAirPlayBridgeFactory.create()?.let { IosCastController(it, endsWithPlayer = true) }
-        if (cast == null && dlna == null && airPlay == null) null else CombinedIosCastController(cast, dlna, airPlay)
-    }
-    if (controller != null) {
-        DisposableEffect(controller) {
-            controller.attach()
-            onDispose { controller.detach() }
-        }
-    }
-    return controller
+private val sharedCastController: CastController? by lazy {
+    val cast = NuvioCastBridgeFactory.create()?.let(::IosCastController)
+    val dlna = NuvioDlnaBridgeFactory.create()?.let(::IosCastController)
+    val airPlay = NuvioAirPlayBridgeFactory.create()?.let(::IosCastController)
+    if (cast == null && dlna == null && airPlay == null) null else CombinedIosCastController(cast, dlna, airPlay)
 }
+
+@Composable
+actual fun rememberCastController(): CastController? = sharedCastController
+
+@Composable
+internal actual fun rememberSharedCastController(): CastController? = sharedCastController

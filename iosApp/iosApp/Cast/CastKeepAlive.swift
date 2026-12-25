@@ -3,10 +3,12 @@ import AVFoundation
 final class CastKeepAlive {
     private var player: AVAudioPlayer?
     private var observer: NSObjectProtocol?
+    private let audioHold = CastAudioHold()
 
     func start() {
         DispatchQueue.main.async { [self] in
             guard player == nil else { return }
+            audioHold.isHeld = true
             player = try? AVAudioPlayer(data: Self.silence)
             player?.numberOfLoops = -1
             observer = NotificationCenter.default.addObserver(
@@ -25,6 +27,7 @@ final class CastKeepAlive {
         DispatchQueue.main.async { [self] in
             player?.stop()
             player = nil
+            audioHold.isHeld = false
             observer.map(NotificationCenter.default.removeObserver)
             observer = nil
         }

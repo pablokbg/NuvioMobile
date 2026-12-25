@@ -1,17 +1,23 @@
 package com.nuvio.app.features.player.cast
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Airplay
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,9 +30,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.nuvio.app.core.ui.PlatformBackHandler
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.cast_picker_disconnect
 import nuvio.composeapp.generated.resources.cast_picker_airplay_hint
@@ -49,8 +56,20 @@ fun CastDevicePicker(
         onDispose { controller.stopDiscovery() }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    PlatformBackHandler(enabled = true, onBack = onDismiss)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .pointerInput(onDismiss) { detectTapGestures { onDismiss() } },
+        contentAlignment = Alignment.Center,
+    ) {
         Surface(
+            modifier = Modifier
+                .padding(24.dp)
+                .widthIn(max = 360.dp)
+                .pointerInput(Unit) { detectTapGestures {} },
             shape = RoundedCornerShape(20.dp),
             color = Color(0xFF1A1A1A),
             contentColor = Color.White,
@@ -154,7 +173,11 @@ private fun CastDeviceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = if (isConnected) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
+            imageVector = when {
+                device.opensSystemPicker -> Icons.Rounded.Airplay
+                isConnected -> Icons.Rounded.CastConnected
+                else -> Icons.Rounded.Cast
+            },
             contentDescription = null,
             tint = if (isConnected) MaterialTheme.colorScheme.primary else Color.White,
             modifier = Modifier.size(24.dp),
