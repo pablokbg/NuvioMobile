@@ -11,7 +11,12 @@ IOS_WORKSPACE="$ROOT_DIR/iosApp/iosApp.xcworkspace"
 IOS_SCHEME="iosApp"
 IOS_DERIVED_DATA_BASE="$ROOT_DIR/build/ios-derived"
 IOS_APP_NAME="Nuvio.app"
+IOS_LOCAL_CONFIG="$ROOT_DIR/iosApp/Configuration/Local.xcconfig"
 IOS_BUNDLE_ID="com.nuvio.media.fork"
+if [[ -f "$IOS_LOCAL_CONFIG" ]]; then
+  local_bundle_id="$(sed -nE 's/^[[:space:]]*NUVIO_BUNDLE_ID[[:space:]]*=[[:space:]]*([^[:space:]]+).*$/\1/p' "$IOS_LOCAL_CONFIG" | tail -n 1)"
+  IOS_BUNDLE_ID="${local_bundle_id:-$IOS_BUNDLE_ID}"
+fi
 IOS_PREFERRED_DEVICE_MODEL="iPhone 14 Pro"
 
 usage() {

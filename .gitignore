@@ -37,6 +37,7 @@ scripts/*
 !scripts/sign-ios-device-app.py
 !scripts/align-ios-framework-min-os.py
 iosApp/Configuration/DeviceSigning.local.json
+iosApp/Configuration/Local.xcconfig
 
 # Local MPVKit iOS build environment (sparse APFS image, see MPVKit docs)
 .mpvkit-build.sparseimage

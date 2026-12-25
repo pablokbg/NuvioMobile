@@ -530,7 +530,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = YGNJ797644;
+				DEVELOPMENT_TEAM = "$(NUVIO_TEAM_ID:default=YGNJ797644)";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = DownloadsWidgetExtension/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
@@ -539,7 +539,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.nuvio.media.fork.DownloadsWidgetExtension;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(NUVIO_BUNDLE_ID:default=com.nuvio.media.fork).DownloadsWidgetExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -554,7 +554,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = YGNJ797644;
+				DEVELOPMENT_TEAM = "$(NUVIO_TEAM_ID:default=YGNJ797644)";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = DownloadsWidgetExtension/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
@@ -563,7 +563,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.nuvio.media.fork.DownloadsWidgetExtension;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(NUVIO_BUNDLE_ID:default=com.nuvio.media.fork).DownloadsWidgetExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -618,7 +618,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
-				DEVELOPMENT_TEAM = 8QBDZ766S3;
+				DEVELOPMENT_TEAM = "$(NUVIO_TEAM_ID:default=8QBDZ766S3)";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = iosApp/Info.plist;
@@ -637,7 +637,7 @@
 					SystemConfiguration,
 					"-lresolv",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.nuvio.media.fork;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(NUVIO_BUNDLE_ID:default=com.nuvio.media.fork)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -663,7 +663,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
-				DEVELOPMENT_TEAM = YGNJ797644;
+				DEVELOPMENT_TEAM = "$(NUVIO_TEAM_ID:default=YGNJ797644)";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = iosApp/Info.plist;
@@ -682,7 +682,7 @@
 					SystemConfiguration,
 					"-lresolv",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.nuvio.media.fork;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(NUVIO_BUNDLE_ID:default=com.nuvio.media.fork)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
