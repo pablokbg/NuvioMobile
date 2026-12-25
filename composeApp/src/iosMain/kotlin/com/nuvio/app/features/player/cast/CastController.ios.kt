@@ -8,6 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.nuvio.app.features.player.sanitizePlaybackHeaders
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.serialization.json.Json
 
 /**
@@ -62,6 +65,7 @@ interface NuvioCastBridge {
 /** Swift calls [onCastStateChanged] whenever discovery, session, or remote playback state changes. */
 interface CastBridgeListener {
     fun onCastStateChanged()
+    fun onCastFailure(code: Int)
 }
 
 /** Registry for the cast bridge factory; Swift registers during app startup before Compose starts. */
@@ -98,13 +102,29 @@ object NuvioDlnaBridgeFactory {
     val isRegistered: Boolean get() = factoryRef != null
 }
 
+object NuvioAirPlayBridgeFactory {
+    private var factoryRef: NuvioCastBridgeCreator? = null
+
+    fun registerFactory(creator: NuvioCastBridgeCreator) {
+        this.factoryRef = creator
+    }
+
+    fun create(): NuvioCastBridge? = factoryRef?.createBridge()
+}
+
 private fun encodeCastHeaders(headers: Map<String, String>): String {
     val sanitized = sanitizePlaybackHeaders(headers)
     if (sanitized.isEmpty()) return ""
     return runCatching { Json.encodeToString(sanitized) }.getOrDefault("")
 }
 
-private class IosCastController(private val bridge: NuvioCastBridge) : CastController {
+private class IosCastController(
+    private val bridge: NuvioCastBridge,
+    private val endsWithPlayer: Boolean = false,
+) : CastController {
+
+    private val failureFlow = MutableSharedFlow<CastFailure>(extraBufferCapacity = 4)
+    override val failures: Flow<CastFailure> = failureFlow
 
     override var connectionState by mutableStateOf(mapState(bridge.getConnectionState()))
         private set
@@ -123,6 +143,9 @@ private class IosCastController(private val bridge: NuvioCastBridge) : CastContr
 
     private val listener = object : CastBridgeListener {
         override fun onCastStateChanged() = sync()
+        override fun onCastFailure(code: Int) {
+            failureFlow.tryEmit(CastFailure.fromCode(code))
+        }
     }
 
     fun attach() {
@@ -132,6 +155,7 @@ private class IosCastController(private val bridge: NuvioCastBridge) : CastContr
 
     fun detach() {
         bridge.setListener(null)
+        if (endsWithPlayer) bridge.destroy()
     }
 
     override fun startDiscovery() {
@@ -189,6 +213,7 @@ private class IosCastController(private val bridge: NuvioCastBridge) : CastContr
                     id = bridge.getDeviceId(i),
                     name = bridge.getDeviceName(i),
                     modelName = bridge.getDeviceModel(i).ifBlank { null },
+                    opensSystemPicker = bridge.getDeviceId(i).startsWith(AIRPLAY_ID_PREFIX),
                 ),
             )
         }
@@ -204,102 +229,91 @@ private class IosCastController(private val bridge: NuvioCastBridge) : CastContr
     }
 }
 
-/** DLNA device ids are namespaced so the combined controller can route control calls by backend. */
+/** Device ids are namespaced so the combined controller can route control calls by backend. */
 private const val DLNA_ID_PREFIX = "dlna::"
+private const val AIRPLAY_ID_PREFIX = "airplay::"
 
-/**
- * Merges the Google Cast and DLNA backends behind one [CastController] so both appear in a single
- * picker, mirroring the Android `CombinedAndroidCastController`. DLNA device ids carry [DLNA_ID_PREFIX].
- */
 private class CombinedIosCastController(
     private val cast: IosCastController?,
     private val dlna: IosCastController?,
+    private val airPlay: IosCastController?,
 ) : CastController {
+
+    private val backends = listOfNotNull(airPlay, dlna, cast)
+
+    private val active: IosCastController?
+        get() = backends.firstOrNull { it.isCasting }
+            ?: backends.firstOrNull { it.connectionState == CastConnectionState.Connected }
 
     override val connectionState: CastConnectionState
         get() {
-            val c = cast?.connectionState ?: CastConnectionState.Unavailable
-            val d = dlna?.connectionState ?: CastConnectionState.Unavailable
-            return when {
-                c == CastConnectionState.Connected || d == CastConnectionState.Connected -> CastConnectionState.Connected
-                c == CastConnectionState.Connecting || d == CastConnectionState.Connecting -> CastConnectionState.Connecting
-                c == CastConnectionState.NotConnected || d == CastConnectionState.NotConnected -> CastConnectionState.NotConnected
-                else -> CastConnectionState.Unavailable
-            }
+            val states = backends.map { it.connectionState }
+            return listOf(
+                CastConnectionState.Connected,
+                CastConnectionState.Connecting,
+                CastConnectionState.NotConnected,
+            ).firstOrNull { it in states } ?: CastConnectionState.Unavailable
         }
 
     override val devices: List<CastDevice>
-        get() = (cast?.devices ?: emptyList()) + (dlna?.devices ?: emptyList())
+        get() = backends.flatMap { it.devices }
 
     override val connectedDeviceName: String?
-        get() = cast?.connectedDeviceName ?: dlna?.connectedDeviceName
+        get() = active?.connectedDeviceName
 
     override val isCasting: Boolean
-        get() = cast?.isCasting == true || dlna?.isCasting == true
+        get() = backends.any { it.isCasting }
 
     override val playbackSnapshot: CastPlaybackSnapshot
-        get() = when {
-            dlna?.isCasting == true -> dlna.playbackSnapshot
-            cast?.isCasting == true -> cast.playbackSnapshot
-            else -> CastPlaybackSnapshot()
-        }
+        get() = active?.takeIf { it.isCasting }?.playbackSnapshot ?: CastPlaybackSnapshot()
 
-    private val dlnaActive: Boolean
-        get() = dlna != null &&
-            (dlna.connectionState == CastConnectionState.Connected || dlna.isCasting)
+    override val failures: Flow<CastFailure> = backends.map { it.failures }.merge()
 
-    fun attach() {
-        cast?.attach()
-        dlna?.attach()
-    }
+    fun attach() = backends.forEach { it.attach() }
 
-    fun detach() {
-        cast?.detach()
-        dlna?.detach()
-    }
+    fun detach() = backends.forEach { it.detach() }
 
-    override fun startDiscovery() {
-        cast?.startDiscovery()
-        dlna?.startDiscovery()
-    }
+    override fun startDiscovery() = backends.forEach { it.startDiscovery() }
 
-    override fun stopDiscovery() {
-        cast?.stopDiscovery()
-        dlna?.stopDiscovery()
-    }
+    override fun stopDiscovery() = backends.forEach { it.stopDiscovery() }
 
     override fun connect(device: CastDevice) {
-        if (device.id.startsWith(DLNA_ID_PREFIX)) dlna?.connect(device) else cast?.connect(device)
+        val target = when {
+            device.id.startsWith(AIRPLAY_ID_PREFIX) -> airPlay
+            device.id.startsWith(DLNA_ID_PREFIX) -> dlna
+            else -> cast
+        }
+        backends.filter { it !== target && it.connectionState == CastConnectionState.Connected }
+            .forEach { it.disconnect() }
+        target?.connect(device)
     }
 
-    override fun disconnect() {
-        dlna?.disconnect()
-        cast?.disconnect()
-    }
+    override fun disconnect() = backends.forEach { it.disconnect() }
 
     override fun loadMedia(request: CastMediaRequest) {
-        if (dlnaActive) dlna?.loadMedia(request) else cast?.loadMedia(request)
+        active?.loadMedia(request)
     }
 
     override fun play() {
-        if (dlnaActive) dlna?.play() else cast?.play()
+        active?.play()
     }
 
     override fun pause() {
-        if (dlnaActive) dlna?.pause() else cast?.pause()
+        active?.pause()
     }
 
     override fun seekTo(positionMs: Long) {
-        if (dlnaActive) dlna?.seekTo(positionMs) else cast?.seekTo(positionMs)
+        active?.seekTo(positionMs)
     }
 }
 
 @Composable
 actual fun rememberCastController(): CastController? {
     val controller = remember {
-        val cast = NuvioCastBridgeFactory.create()?.let(::IosCastController)
-        val dlna = NuvioDlnaBridgeFactory.create()?.let(::IosCastController)
-        if (cast == null && dlna == null) null else CombinedIosCastController(cast, dlna)
+        val cast = NuvioCastBridgeFactory.create()?.let { IosCastController(it) }
+        val dlna = NuvioDlnaBridgeFactory.create()?.let { IosCastController(it, endsWithPlayer = true) }
+        val airPlay = NuvioAirPlayBridgeFactory.create()?.let { IosCastController(it, endsWithPlayer = true) }
+        if (cast == null && dlna == null && airPlay == null) null else CombinedIosCastController(cast, dlna, airPlay)
     }
     if (controller != null) {
         DisposableEffect(controller) {

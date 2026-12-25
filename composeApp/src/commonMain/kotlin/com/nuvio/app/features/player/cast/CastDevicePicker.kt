@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.cast_picker_disconnect
+import nuvio.composeapp.generated.resources.cast_picker_airplay_hint
 import nuvio.composeapp.generated.resources.cast_picker_no_devices
 import nuvio.composeapp.generated.resources.cast_picker_searching
 import nuvio.composeapp.generated.resources.cast_picker_title
@@ -70,7 +71,7 @@ fun CastDevicePicker(
                 val devices = controller.devices
                 val connectedName = controller.connectedDeviceName
 
-                if (devices.isEmpty()) {
+                if (devices.none { !it.opensSystemPicker } && connectedName == null) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -87,12 +88,15 @@ fun CastDevicePicker(
                             color = Color.White.copy(alpha = 0.7f),
                         )
                     }
-                    Text(
-                        text = stringResource(Res.string.cast_picker_no_devices),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.5f),
-                    )
-                } else {
+                    if (devices.isEmpty()) {
+                        Text(
+                            text = stringResource(Res.string.cast_picker_no_devices),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.5f),
+                        )
+                    }
+                }
+                if (devices.isNotEmpty()) {
                     Column(
                         modifier = Modifier
                             .heightIn(max = 320.dp)
@@ -162,9 +166,14 @@ private fun CastDeviceRow(
                 color = Color.White,
                 fontWeight = if (isConnected) FontWeight.SemiBold else FontWeight.Normal,
             )
-            if (!device.modelName.isNullOrBlank()) {
+            val detail = if (device.opensSystemPicker && !isConnected) {
+                stringResource(Res.string.cast_picker_airplay_hint)
+            } else {
+                device.modelName
+            }
+            if (!detail.isNullOrBlank()) {
                 Text(
-                    text = device.modelName,
+                    text = detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.5f),
                 )

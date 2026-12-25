@@ -2564,6 +2564,11 @@
     <string name="cast_picker_searching">Buscando dispositivos…</string>
     <string name="cast_picker_no_devices">No se encontraron dispositivos. Asegúrate de que tu TV esté en la misma red Wi-Fi.</string>
     <string name="cast_picker_disconnect">Detener el envío</string>
+    <string name="cast_picker_airplay_hint">Elige tu tele en la lista de Apple</string>
+    <string name="cast_error_connection">No se pudo conectar con la tele.</string>
+    <string name="cast_error_unsupported">La tele no puede reproducir este formato de vídeo.</string>
+    <string name="cast_error_playback">La tele ha rechazado el vídeo o no ha podido abrirlo.</string>
+    <string name="cast_error_no_video">La tele se ha conectado, pero no muestra el vídeo.</string>
     <string name="cast_status_connecting">Conectando…</string>
     <string name="cast_status_casting_to">Enviando a %1$s</string>
     <string name="compose_about_unofficial_fork">Fork no oficial de la app Nuvio</string>

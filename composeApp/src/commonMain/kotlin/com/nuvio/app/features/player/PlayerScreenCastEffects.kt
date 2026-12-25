@@ -3,13 +3,36 @@ package com.nuvio.app.features.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.player.cast.CastConnectionState
+import com.nuvio.app.features.player.cast.CastFailure
 import com.nuvio.app.features.player.cast.CastMediaRequest
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.cast_error_connection
+import nuvio.composeapp.generated.resources.cast_error_no_video
+import nuvio.composeapp.generated.resources.cast_error_playback
+import nuvio.composeapp.generated.resources.cast_error_unsupported
+import org.jetbrains.compose.resources.getString
 import kotlin.time.TimeSource
 
 @Composable
 internal fun PlayerScreenRuntime.BindCastEffects() {
     val cast = castController ?: return
+
+    LaunchedEffect(cast) {
+        cast.failures.collect { failure ->
+            NuvioToastController.show(
+                getString(
+                    when (failure) {
+                        CastFailure.Connection -> Res.string.cast_error_connection
+                        CastFailure.Unsupported -> Res.string.cast_error_unsupported
+                        CastFailure.Playback -> Res.string.cast_error_playback
+                        CastFailure.NoVideo -> Res.string.cast_error_no_video
+                    },
+                ),
+            )
+        }
+    }
 
     // When a receiver connects, hand it the current stream at the local position and pause locally
     // so playback doesn't run in two places at once.
@@ -69,6 +92,10 @@ internal fun PlayerScreenRuntime.seekCastTo(positionMs: Long): Boolean {
     val cast = castController?.takeIf { it.isCasting } ?: return false
     cast.seekTo(positionMs.coerceAtLeast(0L))
     return true
+}
+
+internal fun PlayerScreenRuntime.seekActivePlayerTo(positionMs: Long) {
+    if (!seekCastTo(positionMs)) playerController?.seekTo(positionMs)
 }
 
 internal fun PlayerScreenRuntime.seekCastBy(offsetMs: Long): Boolean {

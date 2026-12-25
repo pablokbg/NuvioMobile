@@ -5,7 +5,20 @@ data class CastDevice(
     val id: String,
     val name: String,
     val modelName: String? = null,
+    val opensSystemPicker: Boolean = false,
 )
+
+enum class CastFailure(val code: Int) {
+    Connection(1),
+    Unsupported(2),
+    Playback(3),
+    NoVideo(4),
+    ;
+
+    companion object {
+        fun fromCode(code: Int): CastFailure = entries.firstOrNull { it.code == code } ?: Playback
+    }
+}
 
 /** Lifecycle of the connection to a cast receiver. */
 enum class CastConnectionState {

@@ -2,6 +2,8 @@ package com.nuvio.app.features.player.cast
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Platform-agnostic handle for casting the current stream to a TV receiver (Chromecast / Cast-enabled
@@ -27,6 +29,9 @@ interface CastController {
 
     /** Latest remote playback snapshot, used to mirror progress into the local controls. */
     val playbackSnapshot: CastPlaybackSnapshot
+
+    val failures: Flow<CastFailure>
+        get() = emptyFlow()
 
     /** Begin scanning for receivers (call when the picker opens). Safe to call repeatedly. */
     fun startDiscovery()
