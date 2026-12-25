@@ -4,22 +4,21 @@
 
   # Nuvio Mobile
 
-  Reproductor multimedia para iOS con envío a la TV.
+  Fork no oficial de [Nuvio](https://github.com/NuvioMedia/NuvioMobile), basado en [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile). Mantiene la aplicación original y corrige la función «Enviar a la TV», sin necesidad de instalar software en el receptor.
+
+  Este fork solo ofrece soporte para iOS.
 
   [Descargar](https://github.com/pablokbg/NuvioMobile/releases/latest) · [Instalación](#instalación) · [Compilación](#compilación) · [English](#english)
 
 </div>
 
-## Descripción
-
-Fork no oficial de [Nuvio](https://github.com/NuvioMedia/NuvioMobile), basado en [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile). Mantiene la aplicación original y corrige la función «Enviar a la TV», sin necesidad de instalar software en el receptor.
-
-Este fork solo ofrece soporte para iOS.
-
 ## Características
 
 - Detección automática de receptores en la red local.
+- Acceso al envío desde la pantalla de inicio y desde el reproductor. Con un receptor conectado, todo lo que se reproduce se envía a la TV.
 - Servidor local para receptores DLNA sin soporte HTTPS, activo solo durante el envío y con direcciones aleatorias.
+- Conversión de audio Dolby Digital y Dolby Digital Plus a AAC estéreo en Google Cast, sin recodificar el vídeo.
+- Cambio automático a una fuente de 1080p o inferior cuando el receptor de Google Cast rechaza la original.
 - Reanudación desde la última posición de reproducción.
 - Control desde la aplicación y desde los controles multimedia del sistema.
 - Envío en segundo plano y con el dispositivo bloqueado.
@@ -33,9 +32,9 @@ Este fork solo ofrece soporte para iOS.
 | Google Cast | Experimental | ✓ | Experimental |
 | AirPlay | Experimental | – | Experimental |
 
-El contenido se transmite sin recodificar, por lo que el receptor debe admitir los códecs de vídeo y audio originales. «Experimental» indica que la función está implementada, pero pendiente de validación.
+El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA y AirPlay también debe admitir el códec de audio. «Experimental» indica que la función está implementada, pero pendiente de validación.
 
-> **Versión preliminar.** Validada en el simulador de iOS con receptores físicos. La validación en iPhone está pendiente.
+> **Estado de la validación.** DLNA y Google Cast se han probado con receptores físicos desde el simulador de iOS. En iPhone se han comprobado el envío por Google Cast y los controles en la pantalla de bloqueo. Quedan pendientes DLNA en iPhone y AirPlay.
 
 ### Hoja de ruta
 
@@ -71,7 +70,7 @@ cd NuvioMobile
 
 ## English
 
-Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting over DLNA/UPnP, Google Cast and AirPlay. Only iOS is supported. See the compatibility table above for supported containers. This is a preliminary version: validation on a physical iPhone is pending. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
+Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting over DLNA/UPnP, Google Cast and AirPlay. Only iOS is supported. See the compatibility table above for supported containers. DLNA and Google Cast have been tested with physical receivers from the iOS simulator; on iPhone, Google Cast and the lock screen controls have been checked, while DLNA and AirPlay are still pending. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
 
 ## Licencia y créditos
 
