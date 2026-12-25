@@ -6,6 +6,7 @@ final class AirPlayRoutePicker: NSObject, AVRoutePickerViewDelegate {
     private var pickerView: AVRoutePickerView?
     private var completion: ((Bool) -> Void)?
     private var didPresent = false
+    private var routeDetector: AVRouteDetector?
 
     static var activeRouteName: String? {
         AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay }?.portName
@@ -25,18 +26,23 @@ final class AirPlayRoutePicker: NSObject, AVRoutePickerViewDelegate {
         view.layoutIfNeeded()
         pickerView = view
         self.completion = completion
+        let detector = AVRouteDetector()
+        detector.isRouteDetectionEnabled = true
+        routeDetector = detector
         guard let button = Self.firstButton(in: view) else {
             finish(false)
             return
         }
         button.sendActions(for: .touchUpInside)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak view] in
-            guard let self, let view, self.pickerView === view, !self.didPresent else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self, weak view] in
+            guard let self, let view, self.pickerView === view, !self.didPresent || self.isListMissing else { return }
             self.finish(false)
         }
     }
 
     func cancel() {
+        routeDetector?.isRouteDetectionEnabled = false
+        routeDetector = nil
         pickerView?.removeFromSuperview()
         pickerView = nil
         completion = nil
@@ -49,6 +55,12 @@ final class AirPlayRoutePicker: NSObject, AVRoutePickerViewDelegate {
 
     func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
         finish(true)
+    }
+
+    private var isListMissing: Bool {
+        UIApplication.shared.applicationState == .active
+            && pickerView?.window?.rootViewController?.presentedViewController == nil
+            && routeDetector?.multipleRoutesDetected != true
     }
 
     private func finish(_ presented: Bool) {
