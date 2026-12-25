@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		00D03D91225651D5731ABC43 /* sherpa-onnx in Frameworks */ = {isa = PBXBuildFile; productRef = E603BFE30915ECF4124745D6 /* sherpa-onnx */; };
 		0A1B2C3D4E5F60718293A4BD /* DownloadsWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 0A1B2C3D4E5F60718293A4B5 /* DownloadsWidgetExtension.appex */; };
+		34581E909B47D77A659DF1C7 /* CastStartTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D4405CA33A44C2D33FA1ECA /* CastStartTests.swift */; };
 		367F0C51890539132FCA0937 /* Pods_SubtitleTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 44A43AD90682B103DB185C2E /* Pods_SubtitleTests.framework */; };
 		48F16EBC823E83EAAA09C0FE /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 85E7C6938899908633B6C313 /* Foundation.framework */; };
 		5204D0325E21B049498DAAAD /* video.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C03DCA453987565BAD7AB5BA /* video.mp4 */; };
@@ -66,6 +67,7 @@
 		0A1B2C3D4E5F60718293A4B5 /* DownloadsWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DownloadsWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		1C2673A436033CC351728D43 /* SubtitlePlaybackTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SubtitlePlaybackTests.swift; sourceTree = "<group>"; };
 		1C2673A436033CC351728D44 /* CastMediaServerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CastMediaServerTests.swift; sourceTree = "<group>"; };
+		2D4405CA33A44C2D33FA1ECA /* CastStartTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CastStartTests.swift; sourceTree = "<group>"; };
 		392AF87E6B301A2EF4CDCAC6 /* styled.ass */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = styled.ass; sourceTree = "<group>"; };
 		44A43AD90682B103DB185C2E /* Pods_SubtitleTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_SubtitleTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		70820AEE867485598F9D9771 /* Pods-iosApp.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.debug.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.debug.xcconfig"; sourceTree = "<group>"; };
@@ -218,6 +220,7 @@
 			children = (
 				1C2673A436033CC351728D43 /* SubtitlePlaybackTests.swift */,
 				1C2673A436033CC351728D44 /* CastMediaServerTests.swift */,
+				2D4405CA33A44C2D33FA1ECA /* CastStartTests.swift */,
 			);
 			path = iosAppTests;
 			sourceTree = "<group>";
@@ -474,6 +477,7 @@
 			files = (
 				C775C0E7A7F486CE63FEB866 /* SubtitlePlaybackTests.swift in Sources */,
 				C775C0E7A7F486CE63FEB867 /* CastMediaServerTests.swift in Sources */,
+				34581E909B47D77A659DF1C7 /* CastStartTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
