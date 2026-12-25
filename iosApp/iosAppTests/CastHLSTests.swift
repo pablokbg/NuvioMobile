@@ -1,0 +1,55 @@
+import XCTest
+@testable import Nuvio
+
+final class CastHLSTests: XCTestCase {
+    private let second = HLSSegmentPlan.timescale
+
+    func testGroupsKeyframesIntoSegments() throws {
+        let plan = try XCTUnwrap(HLSSegmentPlan(keyframes: [0, 2, 5, 6, 12].map { $0 * second }, end: 15 * second))
+        XCTAssertEqual(plan.starts, [0, 5, 12].map { $0 * second })
+        XCTAssertEqual(plan.length(2), 3 * second)
+    }
+
+    func testRejectsUnusableIndexes() {
+        XCTAssertNil(HLSSegmentPlan(keyframes: [], end: 10 * second))
+        XCTAssertNil(HLSSegmentPlan(keyframes: [0], end: 61 * second))
+    }
+
+    func testPlaylistCoversTheWholeVideo() throws {
+        let plan = try XCTUnwrap(HLSSegmentPlan(keyframes: [0, 5 * second], end: 12 * second))
+        let playlist = plan.mediaPlaylist
+        XCTAssertTrue(playlist.contains("#EXT-X-TARGETDURATION:7\n"))
+        XCTAssertTrue(playlist.contains("#EXTINF:5.00000,\n0.m4s\n#EXTINF:7.00000,\n1.m4s\n#EXT-X-ENDLIST"))
+    }
+
+    func testDecodeTimesNeverPassPresentationTimes() {
+        let presentations: [Int64] = [0, 12_000, 6_000, 3_000, 9_000]
+        let timing = FragmentedMP4.decodeTimes(presentations, end: 15_000)
+        XCTAssertEqual(timing.decodes, timing.decodes.sorted())
+        XCTAssertEqual(Set(timing.decodes).count, presentations.count)
+        zip(timing.decodes, presentations).forEach { XCTAssertLessThanOrEqual($0, $1) }
+    }
+
+    func testDataOffsetsPointInsideTheMediaBox() throws {
+        let segment = FragmentedMP4.segment(
+            sequence: 0,
+            video: [.init(presentation: 0, isKeyframe: true, data: Data([1, 2, 3]))],
+            videoEnd: 3_000,
+            audio: [Data([9, 8])],
+            firstAudioFrame: 0
+        )
+        let moof = try XCTUnwrap(segment.range(of: Data("moof".utf8))).lowerBound - 4
+        let runs = segment.indices.filter { segment[$0...].starts(with: Data("trun".utf8)) }
+        let offsets = runs.map { start in segment[(start + 12)..<(start + 16)].reduce(0) { $0 << 8 | Int($1) } }
+        XCTAssertEqual(offsets.count, 2)
+        XCTAssertEqual(Array(segment[(moof + offsets[0])...]), [1, 2, 3, 9, 8])
+        XCTAssertEqual(Array(segment[(moof + offsets[1])...]), [9, 8])
+    }
+
+    func testCodecNames() {
+        XCTAssertEqual(CastInitialization.videoCodec(Data([1, 0x64, 0, 0x28]), isHEVC: false), "avc1.640028")
+        let hevc = Data([1, 0x02, 0x20, 0, 0, 0, 0x90, 0, 0, 0, 0, 0, 120])
+        XCTAssertEqual(CastInitialization.videoCodec(hevc, isHEVC: true), "hvc1.2.4.L120.90")
+        XCTAssertNil(CastInitialization.videoCodec(Data([0, 0, 0, 1]), isHEVC: false))
+    }
+}
