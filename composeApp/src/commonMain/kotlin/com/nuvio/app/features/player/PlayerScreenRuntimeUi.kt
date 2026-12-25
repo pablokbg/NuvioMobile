@@ -37,6 +37,7 @@ import com.nuvio.app.features.party.PartyRepository
 import com.nuvio.app.features.p2p.formatP2pMegabytes
 import com.nuvio.app.features.p2p.formatP2pSpeed
 import com.nuvio.app.features.player.cast.CastDevicePicker
+import com.nuvio.app.features.player.cast.CastingOverlay
 import com.nuvio.app.features.player.skip.internalSkipAction
 import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.streams.streamAddonInstanceId
@@ -292,8 +293,20 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             }
         }
 
+        val isCasting = castController?.isCasting == true
         AnimatedVisibility(
-            visible = playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null && !isInPip,
+            visible = isCasting && !isInPip,
+            enter = fadeIn(animationSpec = tween(durationMillis = 220)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 180)),
+        ) {
+            CastingOverlay(
+                deviceName = castController?.connectedDeviceName,
+                modifier = videoModifier,
+            )
+        }
+
+        AnimatedVisibility(
+            visible = !isCasting && playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null && !isInPip,
             enter = fadeIn(animationSpec = tween(durationMillis = 220)),
             exit = fadeOut(animationSpec = tween(durationMillis = 180)),
         ) {
