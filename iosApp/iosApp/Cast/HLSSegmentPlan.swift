@@ -1,0 +1,50 @@
+import Foundation
+
+struct HLSSegmentPlan: Equatable {
+    static let timescale: Int64 = 90_000
+    private static let minimumLength = 4 * timescale
+    private static let maximumLength = 60 * timescale
+
+    let starts: [Int64]
+    let end: Int64
+
+    init?(keyframes: [Int64], end: Int64) {
+        var starts: [Int64] = []
+        for time in keyframes.sorted() where time < end {
+            guard let last = starts.last else {
+                starts.append(time)
+                continue
+            }
+            if time - last >= Self.minimumLength { starts.append(time) }
+        }
+        guard !starts.isEmpty else { return nil }
+        self.starts = starts
+        self.end = end
+        guard (0..<starts.count).allSatisfy({ length($0) > 0 && length($0) <= Self.maximumLength }) else { return nil }
+    }
+
+    var count: Int { starts.count }
+
+    func end(of index: Int) -> Int64 { index + 1 < starts.count ? starts[index + 1] : end }
+
+    func length(_ index: Int) -> Int64 { end(of: index) - starts[index] }
+
+    var mediaPlaylist: String {
+        let seconds = (0..<count).map { Double(length($0)) / Double(Self.timescale) }
+        var lines = [
+            "#EXTM3U",
+            "#EXT-X-VERSION:7",
+            "#EXT-X-TARGETDURATION:\(Int((seconds.max() ?? 0).rounded(.up)))",
+            "#EXT-X-MEDIA-SEQUENCE:0",
+            "#EXT-X-PLAYLIST-TYPE:VOD",
+            "#EXT-X-INDEPENDENT-SEGMENTS",
+            "#EXT-X-MAP:URI=\"init.mp4\"",
+        ]
+        for (index, length) in seconds.enumerated() {
+            lines.append(String(format: "#EXTINF:%.5f,", locale: Locale(identifier: "en_US_POSIX"), length))
+            lines.append("\(index).m4s")
+        }
+        lines.append("#EXT-X-ENDLIST")
+        return lines.joined(separator: "\n") + "\n"
+    }
+}

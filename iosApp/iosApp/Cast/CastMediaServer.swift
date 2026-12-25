@@ -75,7 +75,7 @@ final class CastMediaServer {
         return address.rawValue.map(String.init).joined(separator: ".") == allowedHost
     }
 
-    private static func randomToken() -> String? {
+    static func randomToken() -> String? {
         var bytes = [UInt8](repeating: 0, count: 24)
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
         return bytes.map { String(format: "%02x", $0) }.joined()
