@@ -28,7 +28,6 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
 
     private var group: NWConnectionGroup?
     private var renderers: [DlnaRenderer] = []
-    private var seenUdns = Set<String>()
     private var connected: DlnaRenderer?
     private var casting = false
     private var positionMs: Int64 = 0
@@ -36,6 +35,13 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var playing = false
     private var buffering = false
     private var pollTimer: DispatchSourceTimer?
+    private var searchTimer: DispatchSourceTimer?
+    private var server: CastMediaServer?
+    private lazy var searcher = SsdpSearcher(queue: queue) { [weak self] in self?.handleSsdp($0) }
+    private var loadId = 0
+    private var hasPlayed = false
+    private var stoppedPolls = 0
+    private var pendingSeek: (positionMs: Int64, attempts: Int)?
 
     private let ssdpHost = "239.255.255.250"
     private let ssdpPort: UInt16 = 1900
@@ -56,18 +62,29 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     func stopDiscovery() {
-        queue.async { [weak self] in
-            self?.group?.cancel()
-            self?.group = nil
-        }
+        queue.async { [weak self] in self?.stopSsdp() }
+    }
+
+    private func stopSsdp() {
+        searchTimer?.cancel()
+        searchTimer = nil
+        searcher.stop()
+        group?.cancel()
+        group = nil
+    }
+
+    private func startSearchTimer() {
+        searchTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now(), repeating: 3)
+        timer.setEventHandler { [weak self] in self?.sendMSearch() }
+        searchTimer = timer
+        timer.resume()
     }
 
     private func startSsdp() {
-        if group != nil {
-            sendMSearch()
-            return
-        }
-        guard let port = NWEndpoint.Port(rawValue: ssdpPort) else { return }
+        startSearchTimer()
+        guard group == nil, let port = NWEndpoint.Port(rawValue: ssdpPort) else { return }
         do {
             let multicast = try NWMulticastGroup(for: [.hostPort(host: NWEndpoint.Host(ssdpHost), port: port)])
             let group = NWConnectionGroup(with: multicast, using: .udp)
@@ -75,9 +92,12 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                 guard let self, let data = content, let text = String(data: data, encoding: .utf8) else { return }
                 self.queue.async { self.handleSsdp(text) }
             }
-            group.stateUpdateHandler = { [weak self] state in
-                if case .ready = state {
-                    self?.queue.async { self?.sendMSearch() }
+            group.stateUpdateHandler = { state in
+                switch state {
+                case .waiting(let error), .failed(let error):
+                    NSLog("NuvioCastDlna: discovery blocked: %@", error.debugDescription)
+                default:
+                    break
                 }
             }
             self.group = group
@@ -88,12 +108,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func sendMSearch() {
-        let message = "M-SEARCH * HTTP/1.1\r\n" +
-            "HOST: \(ssdpHost):\(ssdpPort)\r\n" +
-            "MAN: \"ssdp:discover\"\r\n" +
-            "MX: 2\r\n" +
-            "ST: \(mediaRenderer)\r\n\r\n"
-        group?.send(content: message.data(using: .utf8)) { _ in }
+        searcher.search(target: mediaRenderer, host: ssdpHost, port: ssdpPort)
     }
 
     private func handleSsdp(_ response: String) {
@@ -108,13 +123,17 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             self.queue.async {
                 let udn = (self.extractTag(xml, "UDN")?.trimmingCharacters(in: .whitespacesAndNewlines))
                     .flatMap { $0.isEmpty ? nil : $0 } ?? descriptionUrl
-                if self.seenUdns.contains(udn) { return }
                 guard let controlPath = self.findAvTransportControlUrl(xml) else { return }
                 guard let controlURL = self.resolveURL(descriptionUrl, xml, controlPath) else { return }
                 let name = (self.extractTag(xml, "friendlyName")?.trimmingCharacters(in: .whitespacesAndNewlines))
                     .flatMap { $0.isEmpty ? nil : $0 } ?? "DLNA renderer"
-                self.seenUdns.insert(udn)
-                self.renderers.append(DlnaRenderer(udn: udn, name: name, controlURL: controlURL))
+                let renderer = DlnaRenderer(udn: udn, name: name, controlURL: controlURL)
+                if let index = self.renderers.firstIndex(where: { $0.udn == udn }) {
+                    if self.renderers[index].controlURL == controlURL { return }
+                    self.renderers[index] = renderer
+                } else {
+                    self.renderers.append(renderer)
+                }
                 self.notifyChanged()
             }
         }.resume()
@@ -176,17 +195,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
 
     func disconnect() {
         queue.async { [weak self] in
-            guard let self else { return }
-            if let renderer = self.connected {
-                self.soap(renderer.controlURL, "Stop", "<InstanceID>0</InstanceID>") { _ in }
-            }
-            self.connected = nil
-            self.casting = false
-            self.positionMs = 0
-            self.durationMs = 0
-            self.playing = false
-            self.stopPolling()
-            self.notifyChanged()
+            guard let self, self.connected != nil else { return }
+            self.endSession()
         }
     }
 
@@ -209,37 +219,145 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         startPositionMs: Int64,
         headersJson: String,
     ) {
-        // DLNA renderers fetch the URL themselves and can't send headers; route header-authenticated
-        // streams through the local proxy. contentType stays derived from the real URL.
-        let effectiveUrl = CastHttpProxy.shared.rewriteIfNeeded(url: url, headersJson: headersJson) ?? url
         queue.async { [weak self] in
             guard let self, let renderer = self.connected else { return }
-            let didl = self.buildDidl(url: effectiveUrl, title: title, contentType: contentType)
-            let inner = "<InstanceID>0</InstanceID>" +
-                "<CurrentURI>\(self.xmlEscape(effectiveUrl))</CurrentURI>" +
-                "<CurrentURIMetaData>\(self.xmlEscape(didl))</CurrentURIMetaData>"
-            self.soap(renderer.controlURL, "SetAVTransportURI", inner) { [weak self] _ in
-                guard let self else { return }
-                self.soap(renderer.controlURL, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>") { [weak self] _ in
-                    guard let self else { return }
-                    if startPositionMs > 0 {
-                        let seek = "<InstanceID>0</InstanceID><Unit>REL_TIME</Unit>" +
-                            "<Target>\(self.formatTime(startPositionMs))</Target>"
-                        self.soap(renderer.controlURL, "Seek", seek) { _ in }
+            self.loadId += 1
+            let current = self.loadId
+            self.server?.stop()
+            self.server = nil
+            self.positionMs = startPositionMs
+            self.casting = true
+            self.buffering = true
+            self.hasPlayed = false
+            self.stoppedPolls = 0
+            self.pendingSeek = startPositionMs > 0 ? (startPositionMs, 5) : nil
+            self.notifyChanged()
+            self.prepareUrl(url, contentType, headersJson, renderer) { [weak self] resolved in
+                self?.queue.async {
+                    guard let self, self.loadId == current else { return }
+                    guard let resolved else {
+                        self.fail(.playback)
+                        return
                     }
-                    self.queue.async {
-                        self.casting = true
-                        self.startPolling(renderer)
-                        self.notifyChanged()
-                    }
+                    self.open(resolved.url, resolved.contentType, title, startPositionMs, renderer, current)
                 }
             }
         }
     }
 
+    private func prepareUrl(
+        _ url: String,
+        _ contentType: String,
+        _ headersJson: String,
+        _ renderer: DlnaRenderer,
+        completion: @escaping ((url: String, contentType: String)?) -> Void
+    ) {
+        if contentType == "application/x-mpegURL" || contentType == "application/dash+xml" {
+            completion((CastHttpProxy.shared.rewriteIfNeeded(url: url, headersJson: headersJson) ?? url, contentType))
+            return
+        }
+        guard let target = URL(string: url), let host = renderer.controlURL.host,
+              let address = CastMediaServer.wifiAddress() else {
+            completion(nil)
+            return
+        }
+        let headers = AirPlayMediaSupport.headers(headersJson)
+        CastMediaSource.probe(url: target, headers: headers, fallbackType: contentType, session: session) { [weak self] source in
+            guard let self, let source,
+                  let server = CastMediaServer(source: source, allowedHost: host, localAddress: address) else {
+                completion(nil)
+                return
+            }
+            self.queue.async {
+                self.server?.stop()
+                self.server = server
+                server.start { url in completion(url.map { ($0, source.contentType) }) }
+            }
+        }
+    }
+
+    private func open(
+        _ url: String,
+        _ contentType: String,
+        _ title: String,
+        _ startPositionMs: Int64,
+        _ renderer: DlnaRenderer,
+        _ current: Int
+    ) {
+        let didl = buildDidl(url: url, title: title, contentType: contentType)
+        let inner = "<InstanceID>0</InstanceID>" +
+            "<CurrentURI>\(xmlEscape(url))</CurrentURI>" +
+            "<CurrentURIMetaData>\(xmlEscape(didl))</CurrentURIMetaData>"
+        request(renderer, "SetAVTransportURI", inner, 20, current) { [weak self] in
+            guard let self else { return }
+            self.request(renderer, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>", 90, current) { [weak self] in
+                guard let self else { return }
+                self.startPolling(renderer)
+            }
+        }
+    }
+
+    private func request(
+        _ renderer: DlnaRenderer,
+        _ action: String,
+        _ inner: String,
+        _ timeout: TimeInterval,
+        _ current: Int,
+        onAccepted: @escaping () -> Void
+    ) {
+        soap(renderer.controlURL, action, inner, timeout: timeout) { [weak self] response in
+            self?.queue.async {
+                guard let self, self.loadId == current else { return }
+                let errorCode = response.flatMap { self.extractTag($0, "errorCode") }
+                if response != nil, errorCode == nil {
+                    onAccepted()
+                    return
+                }
+                NSLog("NuvioCastDlna: %@ rejected (%@)", action, errorCode ?? "no response")
+                self.fail(response == nil ? .connection : .playback)
+            }
+        }
+    }
+
+    private func performPendingSeek(_ renderer: DlnaRenderer) {
+        guard let request = pendingSeek, hasPlayed, !buffering else { return }
+        pendingSeek = request.attempts > 1 ? (request.positionMs, request.attempts - 1) : nil
+        let inner = "<InstanceID>0</InstanceID><Unit>REL_TIME</Unit><Target>\(formatTime(request.positionMs))</Target>"
+        let current = loadId
+        buffering = true
+        soap(renderer.controlURL, "Seek", inner, timeout: 10) { [weak self] response in
+            self?.queue.async {
+                guard let self, self.loadId == current, let response, self.extractTag(response, "errorCode") == nil,
+                      self.pendingSeek?.positionMs == request.positionMs else { return }
+                self.pendingSeek = nil
+            }
+        }
+    }
+
+    private func fail(_ failure: CastFailureCode) {
+        endSession()
+        DispatchQueue.main.async { [weak self] in self?.listenerRef?.onCastFailure(code: failure.rawValue) }
+    }
+
+    private func endSession() {
+        loadId += 1
+        if let connected, casting {
+            soap(connected.controlURL, "Stop", "<InstanceID>0</InstanceID>") { _ in }
+        }
+        server?.stop()
+        server = nil
+        connected = nil
+        casting = false
+        playing = false
+        buffering = false
+        stopPolling()
+        notifyChanged()
+    }
+
     func play() {
         queue.async { [weak self] in
             guard let self, let renderer = self.connected else { return }
+            self.buffering = true
             self.soap(renderer.controlURL, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>") { _ in }
         }
     }
@@ -254,8 +372,10 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     func seekTo(positionMs: Int64) {
         queue.async { [weak self] in
             guard let self, let renderer = self.connected else { return }
-            let inner = "<InstanceID>0</InstanceID><Unit>REL_TIME</Unit><Target>\(self.formatTime(positionMs))</Target>"
-            self.soap(renderer.controlURL, "Seek", inner) { _ in }
+            self.positionMs = positionMs
+            self.pendingSeek = (positionMs, 5)
+            self.performPendingSeek(renderer)
+            self.notifyChanged()
         }
     }
 
@@ -267,9 +387,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
 
     func destroy() {
         queue.async { [weak self] in
-            self?.stopPolling()
-            self?.group?.cancel()
-            self?.group = nil
+            self?.stopSsdp()
+            self?.endSession()
         }
         listenerRef = nil
     }
@@ -283,16 +402,27 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             self.soap(renderer.controlURL, "GetPositionInfo", "<InstanceID>0</InstanceID>") { [weak self] info in
                 guard let self else { return }
                 self.queue.async {
-                    self.positionMs = self.parseTime(self.extractTag(info ?? "", "RelTime"))
-                    self.durationMs = self.parseTime(self.extractTag(info ?? "", "TrackDuration"))
+                    guard self.casting, self.hasPlayed, let info else { return }
+                    let position = self.parseTime(self.extractTag(info, "RelTime"))
+                    if position > 0, self.pendingSeek == nil { self.positionMs = position }
+                    self.durationMs = self.parseTime(self.extractTag(info, "TrackDuration"))
                 }
             }
             self.soap(renderer.controlURL, "GetTransportInfo", "<InstanceID>0</InstanceID>") { [weak self] transport in
                 guard let self else { return }
                 self.queue.async {
                     let state = self.extractTag(transport ?? "", "CurrentTransportState") ?? ""
+                    guard self.casting else { return }
                     self.playing = state == "PLAYING"
-                    self.buffering = state == "TRANSITIONING"
+                    self.buffering = state.hasSuffix("TRANSITIONING")
+                    self.hasPlayed = self.hasPlayed || self.playing
+                    self.performPendingSeek(renderer)
+                    let isStopped = self.hasPlayed && (state == "STOPPED" || state == "NO_MEDIA_PRESENT")
+                    self.stoppedPolls = isStopped ? self.stoppedPolls + 1 : 0
+                    if self.stoppedPolls >= 3 {
+                        self.endSession()
+                        return
+                    }
                     self.notifyChanged()
                 }
             }
@@ -306,10 +436,10 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         pollTimer = nil
     }
 
-    private func soap(_ controlURL: URL, _ action: String, _ inner: String, completion: @escaping (String?) -> Void) {
+    private func soap(_ controlURL: URL, _ action: String, _ inner: String, timeout: TimeInterval = 5, completion: @escaping (String?) -> Void) {
         var request = URLRequest(url: controlURL)
         request.httpMethod = "POST"
-        request.timeoutInterval = 5
+        request.timeoutInterval = timeout
         request.setValue("text/xml; charset=\"utf-8\"", forHTTPHeaderField: "Content-Type")
         request.setValue("\"\(avTransport)#\(action)\"", forHTTPHeaderField: "SOAPACTION")
         let body = "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
@@ -348,7 +478,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             "<item id=\"0\" parentID=\"-1\" restricted=\"1\">" +
             "<dc:title>\(xmlEscape(title))</dc:title>" +
             "<upnp:class>object.item.videoItem</upnp:class>" +
-            "<res protocolInfo=\"http-get:*:\(contentType):*\">\(xmlEscape(url))</res>" +
+            "<res protocolInfo=\"http-get:*:\(contentType):\(CastMediaServer.dlnaFeatures)\">\(xmlEscape(url))</res>" +
             "</item></DIDL-Lite>"
     }
 

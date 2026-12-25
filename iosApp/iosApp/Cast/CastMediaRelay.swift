@@ -1,0 +1,192 @@
+import Foundation
+import Network
+
+final class CastMediaRelay: NSObject, URLSessionDataDelegate {
+    private static let maximumHeaderBytes = 16_384
+    private static let pauseThreshold = 4_194_304
+    private static let resumeThreshold = 1_048_576
+
+    private let connection: NWConnection
+    private let source: CastMediaSource
+    private let path: String
+    private let queue: DispatchQueue
+    private var session: URLSession?
+    private var task: URLSessionDataTask?
+    private var buffer = Data()
+    private var pendingBytes = 0
+    private var isPaused = false
+    private var range = HTTPByteRange(start: 0, end: 0)
+    private var isPartial = false
+    private var onFinish: (() -> Void)?
+
+    init(connection: NWConnection, source: CastMediaSource, path: String, queue: DispatchQueue) {
+        self.connection = connection
+        self.source = source
+        self.path = path
+        self.queue = queue
+    }
+
+    func start(onFinish: @escaping () -> Void) {
+        self.onFinish = onFinish
+        connection.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .failed, .cancelled: self?.finish()
+            default: break
+            }
+        }
+        connection.start(queue: queue)
+        readHeader()
+        queue.asyncAfter(deadline: .now() + 10) { [weak self] in
+            guard let self, self.session == nil else { return }
+            self.cancel()
+        }
+    }
+
+    func cancel() {
+        connection.cancel()
+        finish()
+    }
+
+    private func finish() {
+        task?.cancel()
+        session?.invalidateAndCancel()
+        let callback = onFinish
+        onFinish = nil
+        callback?()
+    }
+
+    private func readHeader() {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, isComplete, error in
+            guard let self else { return }
+            if let data { self.buffer.append(data) }
+            if let end = self.buffer.range(of: Data("\r\n\r\n".utf8)) {
+                self.handle(String(decoding: self.buffer[..<end.lowerBound], as: UTF8.self))
+            } else if isComplete || error != nil || self.buffer.count > Self.maximumHeaderBytes {
+                self.cancel()
+            } else {
+                self.readHeader()
+            }
+        }
+    }
+
+    private func handle(_ header: String) {
+        let lines = header.components(separatedBy: "\r\n")
+        let request = lines[0].split(separator: " ")
+        guard request.count == 3, request[1] == path else {
+            respond("404 Not Found")
+            return
+        }
+        let method = String(request[0])
+        guard method == "GET" || method == "HEAD" else {
+            respond("405 Method Not Allowed", ["Allow": "GET, HEAD"])
+            return
+        }
+        let rangeHeader = lines.dropFirst().first { $0.lowercased().hasPrefix("range:") }.map { String($0.dropFirst(6)) }
+        switch HTTPByteRange.resolve(rangeHeader, total: source.total) {
+        case .unsatisfiable:
+            respond("416 Range Not Satisfiable", ["Content-Range": "bytes */\(source.total)"])
+            return
+        case .full:
+            range = HTTPByteRange(start: 0, end: source.total - 1)
+        case .partial(let value):
+            range = value
+            isPartial = true
+        }
+        method == "HEAD" ? respond(status, mediaHeaders) : fetch()
+    }
+
+    private var status: String { isPartial ? "206 Partial Content" : "200 OK" }
+
+    private var mediaHeaders: [String: String] {
+        var headers = [
+            "Content-Type": source.contentType,
+            "Content-Length": "\(range.length)",
+            "Accept-Ranges": "bytes",
+            "transferMode.dlna.org": "Streaming",
+            "contentFeatures.dlna.org": CastMediaServer.dlnaFeatures,
+        ]
+        if isPartial { headers["Content-Range"] = "bytes \(range.start)-\(range.end)/\(source.total)" }
+        return headers
+    }
+
+    private func fetch() {
+        var request = URLRequest(url: source.url, timeoutInterval: 60)
+        source.headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        request.setValue(range.requestValue, forHTTPHeaderField: "Range")
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        let delegateQueue = OperationQueue()
+        delegateQueue.underlyingQueue = queue
+        delegateQueue.maxConcurrentOperationCount = 1
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
+        self.session = session
+        task = session.dataTask(with: request)
+        task?.resume()
+    }
+
+    private func respond(_ status: String, _ headers: [String: String] = ["Content-Length": "0"]) {
+        connection.send(content: head(status, headers), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
+            self?.cancel()
+        })
+    }
+
+    private func head(_ status: String, _ headers: [String: String]) -> Data {
+        var fields = headers
+        if fields["Content-Length"] == nil { fields["Content-Length"] = "0" }
+        fields["Connection"] = "close"
+        return Data(("HTTP/1.1 \(status)\r\n" + fields.map { "\($0): \($1)\r\n" }.joined() + "\r\n").utf8)
+    }
+
+    private func send(_ data: Data) {
+        pendingBytes += data.count
+        if pendingBytes > Self.pauseThreshold, !isPaused {
+            isPaused = true
+            task?.suspend()
+        }
+        connection.send(content: data, completion: .contentProcessed { [weak self] error in
+            guard let self else { return }
+            if error != nil {
+                self.cancel()
+                return
+            }
+            self.pendingBytes -= data.count
+            if self.isPaused, self.pendingBytes < Self.resumeThreshold {
+                self.isPaused = false
+                self.task?.resume()
+            }
+        })
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 206 || (code == 200 && range.start == 0 && range.end == source.total - 1) else {
+            completionHandler(.cancel)
+            respond("502 Bad Gateway")
+            return
+        }
+        send(head(status, mediaHeaders))
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        send(data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard onFinish != nil else { return }
+        if let error = error as NSError?, error.code == NSURLErrorCancelled { return }
+        if error != nil {
+            cancel()
+            return
+        }
+        connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
+            self?.cancel()
+        })
+    }
+}

@@ -3,4 +3,8 @@ platform :ios, '16.0'
 target 'iosApp' do
   use_frameworks!
   pod 'google-cast-sdk'
+
+  target 'SubtitleTests' do
+    inherit! :search_paths
+  end
 end

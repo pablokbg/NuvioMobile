@@ -7,14 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		00D03D91225651D5731ABC43 /* sherpa-onnx in Frameworks */ = {isa = PBXBuildFile; productRef = E603BFE30915ECF4124745D6 /* sherpa-onnx */; };
 		0A1B2C3D4E5F60718293A4BD /* DownloadsWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 0A1B2C3D4E5F60718293A4B5 /* DownloadsWidgetExtension.appex */; };
-		6C7C17E2D358E473EF242214 /* Pods_iosApp.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DFF1D05B7D122926706E07A9 /* Pods_iosApp.framework */; };
+		367F0C51890539132FCA0937 /* Pods_SubtitleTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 44A43AD90682B103DB185C2E /* Pods_SubtitleTests.framework */; };
 		48F16EBC823E83EAAA09C0FE /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 85E7C6938899908633B6C313 /* Foundation.framework */; };
 		5204D0325E21B049498DAAAD /* video.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = C03DCA453987565BAD7AB5BA /* video.mp4 */; };
 		5950F0BCA7E4790326ACD8ED /* captions.srt in Resources */ = {isa = PBXBuildFile; fileRef = E27F0F006756F30DE4E82AEC /* captions.srt */; };
+		6C7C17E2D358E473EF242214 /* Pods_iosApp.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DFF1D05B7D122926706E07A9 /* Pods_iosApp.framework */; };
 		7397CF462F80FE3A00AC0F84 /* MPVKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6A7B8C9D0E1F2 /* MPVKit */; };
-		00D03D91225651D5731ABC43 /* sherpa-onnx in Frameworks */ = {isa = PBXBuildFile; productRef = E603BFE30915ECF4124745D6 /* sherpa-onnx */; };
 		C775C0E7A7F486CE63FEB866 /* SubtitlePlaybackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C2673A436033CC351728D43 /* SubtitlePlaybackTests.swift */; };
+		C775C0E7A7F486CE63FEB867 /* CastMediaServerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C2673A436033CC351728D44 /* CastMediaServerTests.swift */; };
 		E13BB6F776079BECB1C385AE /* styled.ass in Resources */ = {isa = PBXBuildFile; fileRef = 392AF87E6B301A2EF4CDCAC6 /* styled.ass */; };
 /* End PBXBuildFile section */
 
@@ -62,15 +64,19 @@
 /* Begin PBXFileReference section */
 		07921B4E8F8546BEE682C2FE /* Nuvio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Nuvio.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A1B2C3D4E5F60718293A4B5 /* DownloadsWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DownloadsWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		70820AEE867485598F9D9771 /* Pods-iosApp.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.debug.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.debug.xcconfig"; sourceTree = "<group>"; };
-		AB744E8C0BB501AA14BAC445 /* Pods-iosApp.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.release.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.release.xcconfig"; sourceTree = "<group>"; };
-		DFF1D05B7D122926706E07A9 /* Pods_iosApp.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_iosApp.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		1C2673A436033CC351728D43 /* SubtitlePlaybackTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SubtitlePlaybackTests.swift; sourceTree = "<group>"; };
-		392AF87E6B301A2EF4CDCAC6 /* styled.ass */ = {isa = PBXFileReference; includeInIndex = 1; path = styled.ass; sourceTree = "<group>"; };
+		1C2673A436033CC351728D44 /* CastMediaServerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CastMediaServerTests.swift; sourceTree = "<group>"; };
+		392AF87E6B301A2EF4CDCAC6 /* styled.ass */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = styled.ass; sourceTree = "<group>"; };
+		44A43AD90682B103DB185C2E /* Pods_SubtitleTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_SubtitleTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		70820AEE867485598F9D9771 /* Pods-iosApp.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.debug.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.debug.xcconfig"; sourceTree = "<group>"; };
 		75DECEA6A716ACCF256DD05C /* SubtitleTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SubtitleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		85E7C6938899908633B6C313 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
-		C03DCA453987565BAD7AB5BA /* video.mp4 */ = {isa = PBXFileReference; includeInIndex = 1; path = video.mp4; sourceTree = "<group>"; };
-		E27F0F006756F30DE4E82AEC /* captions.srt */ = {isa = PBXFileReference; includeInIndex = 1; path = captions.srt; sourceTree = "<group>"; };
+		90F40312CE5DD0A4E0154315 /* Pods-SubtitleTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-SubtitleTests.debug.xcconfig"; path = "Target Support Files/Pods-SubtitleTests/Pods-SubtitleTests.debug.xcconfig"; sourceTree = "<group>"; };
+		AB744E8C0BB501AA14BAC445 /* Pods-iosApp.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.release.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.release.xcconfig"; sourceTree = "<group>"; };
+		C03DCA453987565BAD7AB5BA /* video.mp4 */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = video.mp4; sourceTree = "<group>"; };
+		DFF1D05B7D122926706E07A9 /* Pods_iosApp.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_iosApp.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		E27F0F006756F30DE4E82AEC /* captions.srt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = captions.srt; sourceTree = "<group>"; };
+		FB01D50408A152996F06F8B6 /* Pods-SubtitleTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-SubtitleTests.release.xcconfig"; path = "Target Support Files/Pods-SubtitleTests/Pods-SubtitleTests.release.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -101,8 +107,6 @@
 		};
 		69649F6DF5D3AF53A24CA9C3 /* Configuration */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = Configuration;
 			sourceTree = "<group>";
 		};
@@ -139,6 +143,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				48F16EBC823E83EAAA09C0FE /* Foundation.framework in Frameworks */,
+				367F0C51890539132FCA0937 /* Pods_SubtitleTests.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -165,8 +170,9 @@
 			children = (
 				70820AEE867485598F9D9771 /* Pods-iosApp.debug.xcconfig */,
 				AB744E8C0BB501AA14BAC445 /* Pods-iosApp.release.xcconfig */,
+				FB01D50408A152996F06F8B6 /* Pods-SubtitleTests.release.xcconfig */,
+				90F40312CE5DD0A4E0154315 /* Pods-SubtitleTests.debug.xcconfig */,
 			);
-			name = Pods;
 			path = Pods;
 			sourceTree = "<group>";
 		};
@@ -199,14 +205,6 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		F90C77D92FD37085000D7C5B /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				DFF1D05B7D122926706E07A9 /* Pods_iosApp.framework */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
 		C8C55E88D240987C1AFEEFF5 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -219,9 +217,18 @@
 			isa = PBXGroup;
 			children = (
 				1C2673A436033CC351728D43 /* SubtitlePlaybackTests.swift */,
+				1C2673A436033CC351728D44 /* CastMediaServerTests.swift */,
 			);
-			name = iosAppTests;
 			path = iosAppTests;
+			sourceTree = "<group>";
+		};
+		F90C77D92FD37085000D7C5B /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				DFF1D05B7D122926706E07A9 /* Pods_iosApp.framework */,
+				44A43AD90682B103DB185C2E /* Pods_SubtitleTests.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -251,6 +258,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 4FC219042ACE3B482D3F1C7E /* Build configuration list for PBXNativeTarget "SubtitleTests" */;
 			buildPhases = (
+				3FD8A99F28F4D5FAB28F0229 /* [CP] Check Pods Manifest.lock */,
 				54D223D087BF573D995677F6 /* Sources */,
 				E59F206D1CE4A5B5577D5D55 /* Frameworks */,
 				C6627ACB0B8709E6FE3071E7 /* Resources */,
@@ -323,7 +331,7 @@
 			mainGroup = 4BD16EE0A246E7EC8E40D563;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				F1E2D3C4B5A6F7E8D9C0B1A2 /* XCLocalSwiftPackageReference "MPVKit" */,
+				F1E2D3C4B5A6F7E8D9C0B1A2 /* XCLocalSwiftPackageReference "../MPVKit" */,
 				75DBC0B8F3AD53303D6E38D2 /* XCLocalSwiftPackageReference "Packages/SherpaOnnxIOS" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -366,6 +374,28 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		3FD8A99F28F4D5FAB28F0229 /* [CP] Check Pods Manifest.lock */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
+				"${PODS_ROOT}/Manifest.lock",
+			);
+			name = "[CP] Check Pods Manifest.lock";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Pods-SubtitleTests-checkManifestLockResult.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+			showEnvVarsInLog = 0;
+		};
 		45ACCF7E1CE612091B213DE7 /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -415,9 +445,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-iosApp/Pods-iosApp-resources-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-iosApp/Pods-iosApp-resources-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -439,6 +473,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C775C0E7A7F486CE63FEB866 /* SubtitlePlaybackTests.swift in Sources */,
+				C775C0E7A7F486CE63FEB867 /* CastMediaServerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -574,6 +609,7 @@
 		};
 		2350CCF218BAC027835CE8AB /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = FB01D50408A152996F06F8B6 /* Pods-SubtitleTests.release.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
@@ -604,14 +640,7 @@
 			baseConfigurationReference = AB744E8C0BB501AA14BAC445 /* Pods-iosApp.release.xcconfig */;
 			buildSettings = {
 				ARCHS = arm64;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = (
-					AppIconArcticBlue,
-					AppIconEmerald,
-					AppIconRoseGold,
-					AppIconCopper,
-					AppIconGraphite,
-					AppIconGold,
-				);
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconArcticBlue AppIconEmerald AppIconRoseGold AppIconCopper AppIconGraphite AppIconGold";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
@@ -649,14 +678,7 @@
 			baseConfigurationReference = 70820AEE867485598F9D9771 /* Pods-iosApp.debug.xcconfig */;
 			buildSettings = {
 				ARCHS = arm64;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = (
-					AppIconArcticBlue,
-					AppIconEmerald,
-					AppIconRoseGold,
-					AppIconCopper,
-					AppIconGraphite,
-					AppIconGold,
-				);
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconArcticBlue AppIconEmerald AppIconRoseGold AppIconCopper AppIconGraphite AppIconGold";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
@@ -756,6 +778,7 @@
 		};
 		B3B15BECA364B4F1A6C9C67A /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 90F40312CE5DD0A4E0154315 /* Pods-SubtitleTests.debug.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
@@ -822,20 +845,20 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		F1E2D3C4B5A6F7E8D9C0B1A2 /* XCLocalSwiftPackageReference "MPVKit" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = ../MPVKit;
-		};
 		75DBC0B8F3AD53303D6E38D2 /* XCLocalSwiftPackageReference "Packages/SherpaOnnxIOS" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/SherpaOnnxIOS;
+		};
+		F1E2D3C4B5A6F7E8D9C0B1A2 /* XCLocalSwiftPackageReference "../MPVKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../MPVKit;
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		A1B2C3D4E5F6A7B8C9D0E1F2 /* MPVKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = F1E2D3C4B5A6F7E8D9C0B1A2 /* XCLocalSwiftPackageReference "MPVKit" */;
+			package = F1E2D3C4B5A6F7E8D9C0B1A2 /* XCLocalSwiftPackageReference "../MPVKit" */;
 			productName = MPVKit;
 		};
 		E603BFE30915ECF4124745D6 /* sherpa-onnx */ = {

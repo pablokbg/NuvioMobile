@@ -226,7 +226,9 @@ extension NuvioCastBridgeImpl: GCKSessionManagerListener {
     }
 
     func sessionManager(_ sessionManager: GCKSessionManager, didFailToStart session: GCKSession, withError error: Error) {
+        NSLog("NuvioCast: session failed to start (%ld)", (error as NSError).code)
         notifyChanged()
+        listenerRef?.onCastFailure(code: CastFailureCode.connection.rawValue)
     }
 
     private func handleSession(_ session: GCKSession) {
