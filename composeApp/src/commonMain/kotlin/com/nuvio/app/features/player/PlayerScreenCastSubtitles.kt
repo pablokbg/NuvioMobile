@@ -11,6 +11,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val SELECTION_TIMEOUT_MS = 5_000L
 private const val CHANGE_DEBOUNCE_MS = 1_000L
 private const val JOIN_TIMEOUT_MS = 20_000L
+private const val TRACK_POLL_MS = 500L
 
 internal val PlayerScreenRuntime.selectedCastSubtitles: CastSubtitles?
     get() {
@@ -64,7 +65,11 @@ internal suspend fun PlayerScreenRuntime.followCastSubtitleChanges(cast: CastCon
     if (isJoining) {
         val needsTracks = cast.currentRequest?.subtitles?.let { it.url == null } == true
         withTimeoutOrNull(JOIN_TIMEOUT_MS) {
-            snapshotFlow { isSubtitleSelectionSettled && (!needsTracks || subtitleTracks.isNotEmpty()) }.first { it }
+            snapshotFlow { isSubtitleSelectionSettled }.first { it }
+            while (needsTracks && subtitleTracks.isEmpty()) {
+                delay(TRACK_POLL_MS)
+                refreshTracks()
+            }
         }
         cast.currentRequest?.let { adoptReceiverSubtitles(it.subtitles) }
     }
