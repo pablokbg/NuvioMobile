@@ -33,21 +33,51 @@ enum CastInitialization {
         return Data(bytes: bytes, count: Int(count))
     }
 
-    static func masterPlaylist(video: UnsafeMutablePointer<AVCodecParameters>, bandwidth: Int64) throws -> String {
+    static func masterPlaylist(
+        video: UnsafeMutablePointer<AVCodecParameters>,
+        frameRate: AVRational,
+        bandwidth: Int64
+    ) throws -> String {
         guard let bytes = video.pointee.extradata, video.pointee.extradata_size > 0,
               let codec = videoCodec(
                   Data(bytes: bytes, count: Int(video.pointee.extradata_size)),
                   isHEVC: video.pointee.codec_id == AV_CODEC_ID_HEVC
               ) else { throw CastRemuxError.unsupported }
         let size = "\(video.pointee.width)x\(video.pointee.height)"
+        let range = videoRange(transfer(video)).map { ",VIDEO-RANGE=\($0)" } ?? ""
+        let rate = ",FRAME-RATE=\(framesPerSecond(frameRate))"
         return """
         #EXTM3U
         #EXT-X-VERSION:7
         #EXT-X-INDEPENDENT-SEGMENTS
-        #EXT-X-STREAM-INF:BANDWIDTH=\(bandwidth),RESOLUTION=\(size),CODECS="\(codec),mp4a.40.2"
+        #EXT-X-STREAM-INF:BANDWIDTH=\(bandwidth),RESOLUTION=\(size),CODECS="\(codec),mp4a.40.2"\(range)\(rate)
         media.m3u8
 
         """
+    }
+
+    private static func transfer(_ video: UnsafeMutablePointer<AVCodecParameters>) -> AVColorTransferCharacteristic {
+        guard video.pointee.color_trc == AVCOL_TRC_UNSPECIFIED,
+              let codec = avcodec_find_decoder(video.pointee.codec_id) else { return video.pointee.color_trc }
+        var decoder = avcodec_alloc_context3(codec)
+        defer { avcodec_free_context(&decoder) }
+        guard let decoder, avcodec_parameters_to_context(decoder, video) >= 0,
+              avcodec_open2(decoder, codec, nil) >= 0 else { return video.pointee.color_trc }
+        return decoder.pointee.color_trc
+    }
+
+    static func framesPerSecond(_ rate: AVRational) -> String {
+        let value = rate.num > 0 && rate.den > 0 ? Double(rate.num) / Double(rate.den) : 0
+        let usable: Double = (1...240).contains(value) ? value : 24
+        return String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), usable)
+    }
+
+    static func videoRange(_ transfer: AVColorTransferCharacteristic) -> String? {
+        switch transfer {
+        case AVCOL_TRC_SMPTE2084: return "PQ"
+        case AVCOL_TRC_ARIB_STD_B67: return "HLG"
+        default: return nil
+        }
     }
 
     static func videoCodec(_ configuration: Data, isHEVC: Bool) -> String? {

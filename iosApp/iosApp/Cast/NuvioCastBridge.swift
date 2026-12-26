@@ -156,9 +156,9 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             contentType: contentType,
             headersJson: headersJson,
             audio: CastAudioChoice(index: Int(audioTrackIndex), language: audioLanguage),
-            receiver: session.device.networkAddress.ipAddress
+            access: session.device.networkAddress.ipAddress.map(CastServerAccess.host)
         ) { [weak self] media in
-            guard let self, let position = self.start?.positionMs else { return }
+            guard let self, let media, let position = self.start?.positionMs else { return }
             self.open(media, metadata: metadata, positionMs: position, client: client)
         }
     }

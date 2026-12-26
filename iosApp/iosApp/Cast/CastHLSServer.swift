@@ -11,7 +11,7 @@ final class CastHLSServer {
     private let queue = DispatchQueue(label: "com.nuvio.cast.hls-server")
     private let production = DispatchQueue(label: "com.nuvio.cast.hls-production", qos: .userInitiated)
     private let remuxer: CastRemuxer
-    private let allowedHost: String
+    private let access: CastServerAccess
     private let localAddress: String
     private let token: String
     private var listener: NWListener?
@@ -21,10 +21,10 @@ final class CastHLSServer {
     private var target: Int?
     private var isProducing = false
 
-    init?(remuxer: CastRemuxer, allowedHost: String, localAddress: String) {
+    init?(remuxer: CastRemuxer, access: CastServerAccess, localAddress: String) {
         guard let token = CastMediaServer.randomToken() else { return nil }
         self.remuxer = remuxer
-        self.allowedHost = allowedHost
+        self.access = access
         self.localAddress = localAddress
         self.token = token
     }
@@ -71,7 +71,7 @@ final class CastHLSServer {
     }
 
     private func accept(_ connection: NWConnection) {
-        guard listener != nil, connections.count < Self.maximumConnections, isAllowed(connection.endpoint) else {
+        guard listener != nil, connections.count < Self.maximumConnections, access.allows(connection.endpoint) else {
             connection.cancel()
             return
         }
@@ -85,11 +85,6 @@ final class CastHLSServer {
         }
         connection.start(queue: queue)
         read(connection, Data())
-    }
-
-    private func isAllowed(_ endpoint: NWEndpoint) -> Bool {
-        guard case .hostPort(.ipv4(let address), _) = endpoint else { return false }
-        return address.rawValue.map(String.init).joined(separator: ".") == allowedHost
     }
 
     private func forget(_ id: ObjectIdentifier) {

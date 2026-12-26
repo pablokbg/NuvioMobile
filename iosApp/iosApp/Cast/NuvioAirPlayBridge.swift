@@ -28,6 +28,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private var routeObserver: NSObjectProtocol?
     private var routeName = ""
     private let audioHold = CastAudioHold()
+    private let source = CastReceiverSource()
     private var player: AVPlayer? {
         didSet { audioHold.isHeld = player != nil }
     }
@@ -38,6 +39,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private var hasStarted = false
     private var hasBeenExternal = false
     private var attempt = 0
+    private var convert: (() -> Void)?
 
     func setListener(listener: CastBridgeListener?) { listenerRef = listener }
 
@@ -93,7 +95,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         audioTrackIndex: Int32,
         audioLanguage: String
     ) {
-        guard phase == .connected else { return }
+        guard phase == .connected || phase == .casting else { return }
+        closePlayer()
         phase = .casting
         attempt += 1
         let current = attempt
@@ -101,11 +104,34 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         hasStarted = false
         hasBeenExternal = false
         notifyChanged()
+        let conversion = { [weak self] in
+            guard let self else { return }
+            self.convert = nil
+            self.source.prepare(
+                url: url,
+                contentType: contentType,
+                headersJson: headersJson,
+                audio: CastAudioChoice(index: Int(audioTrackIndex), language: audioLanguage),
+                access: CastLocalNetwork.wifi().map(CastServerAccess.network),
+                alwaysConverts: true
+            ) { [weak self] media in
+                guard let self, self.isCurrent(current, .casting) else { return }
+                guard let media else {
+                    self.fail(.unsupported)
+                    return
+                }
+                self.open(media.url, headers: [:], title: title, current)
+            }
+        }
         guard let mediaURL = AirPlayMediaSupport.playableURL(url, contentType: contentType) else {
-            after(0.6, current) { $0.fail(.unsupported) }
+            conversion()
             return
         }
-        let headers = AirPlayMediaSupport.headers(headersJson)
+        convert = conversion
+        open(mediaURL, headers: AirPlayMediaSupport.headers(headersJson), title: title, current)
+    }
+
+    private func open(_ mediaURL: URL, headers: [String: String], title: String, _ current: Int) {
         let options: [String: Any] = headers.isEmpty ? [:] : ["AVURLAssetHTTPHeaderFieldsKey": headers]
         let item = AVPlayerItem(asset: AVURLAsset(url: mediaURL, options: options))
         let metadata = AVMutableMetadataItem()
@@ -119,8 +145,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
         self.player = player
         observe(player, item, current)
-        after(Self.readyTimeout, current) { bridge in
-            if !bridge.hasStarted { bridge.fail(.playback) }
+        after(Self.readyTimeout, current) { [weak player] bridge in
+            if let player, bridge.player === player, !bridge.hasStarted { bridge.fail(.playback) }
         }
     }
 
@@ -214,6 +240,11 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private func handleStatus(_ item: AVPlayerItem, _ current: Int) {
         guard isCurrent(current, .casting) else { return }
         if item.status == .failed {
+            if let convert, AirPlayMediaSupport.isFormatError(item.error) {
+                releasePlayer()
+                convert()
+                return
+            }
             fail(AirPlayMediaSupport.isFormatError(item.error) ? .unsupported : .playback)
             return
         }
@@ -257,6 +288,16 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         phase = .idle
         removeRouteObserver()
         routePicker.cancel()
+        closePlayer()
+    }
+
+    private func closePlayer() {
+        convert = nil
+        source.stop()
+        releasePlayer()
+    }
+
+    private func releasePlayer() {
         observations.forEach { $0.invalidate() }
         observations = []
         itemObservers.forEach(NotificationCenter.default.removeObserver)

@@ -57,6 +57,7 @@ final class CastRemuxer {
         url: String,
         headers: [String: String],
         audio choice: CastAudioChoice,
+        always: Bool = false,
         onCreate: (@escaping () -> Void) -> Void = { _ in }
     ) throws -> CastRemuxer? {
         let interruption = Interruption()
@@ -69,7 +70,7 @@ final class CastRemuxer {
         let audioStreams = streams.filter { $0.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_AUDIO }
         guard let selected = chooseAudio(audioStreams, choice) else { return nil }
         let isPlayable = receiverAudio.contains(selected.pointee.codecpar.pointee.codec_id.rawValue)
-        if isPlayable, selected == audioStreams.first { return nil }
+        if !always, isPlayable, selected == audioStreams.first { return nil }
         guard let picture = streams.first(where: isVideo) else { throw CastRemuxError.unsupported }
         isHandedOver = true
         return try CastRemuxer(input, video: picture, audio: selected, interruption: interruption)
@@ -101,6 +102,7 @@ final class CastRemuxer {
             initialization = try CastInitialization.data(video: video.pointee.codecpar, audio: converter)
             masterPlaylist = try CastInitialization.masterPlaylist(
                 video: video.pointee.codecpar,
+                frameRate: video.pointee.avg_frame_rate,
                 bandwidth: Self.bandwidth(input, length)
             )
             self.plan = plan

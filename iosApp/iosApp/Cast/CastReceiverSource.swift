@@ -19,8 +19,9 @@ final class CastReceiverSource {
         contentType: String,
         headersJson: String,
         audio: CastAudioChoice,
-        receiver: String?,
-        completion: @escaping (CastReceiverMedia) -> Void
+        access: CastServerAccess?,
+        alwaysConverts: Bool = false,
+        completion: @escaping (CastReceiverMedia?) -> Void
     ) {
         stop()
         let current = generation
@@ -28,11 +29,11 @@ final class CastReceiverSource {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.generation == current else { return }
                 self.cancelOpening = nil
-                if let media = media ?? Self.original(url, contentType, headersJson) { completion(media) }
+                completion(media ?? (alwaysConverts ? nil : Self.original(url, contentType, headersJson)))
             }
         }
         guard contentType != Self.playlistType, contentType != "application/dash+xml",
-              let receiver, let address = CastMediaServer.wifiAddress() else {
+              let access, let address = CastMediaServer.wifiAddress() else {
             deliver(nil)
             return
         }
@@ -41,6 +42,7 @@ final class CastReceiverSource {
                 url: url,
                 headers: AirPlayMediaSupport.headers(headersJson),
                 audio: audio,
+                always: alwaysConverts,
                 onCreate: { cancel in
                     DispatchQueue.main.async {
                         guard let self, self.generation == current else {
@@ -52,7 +54,7 @@ final class CastReceiverSource {
                 }
             )
             guard let remuxer,
-                  let server = CastHLSServer(remuxer: remuxer, allowedHost: receiver, localAddress: address) else {
+                  let server = CastHLSServer(remuxer: remuxer, access: access, localAddress: address) else {
                 deliver(nil)
                 return
             }
