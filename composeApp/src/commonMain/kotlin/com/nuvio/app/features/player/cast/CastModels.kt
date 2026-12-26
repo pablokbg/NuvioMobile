@@ -61,6 +61,9 @@ data class CastMediaRequest(
     val sourceKey: String? = null,
     val subtitles: CastSubtitles? = null,
     val isAlternateSource: Boolean = false,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val episodeTitle: String? = null,
 )
 
 data class CastSubtitles(

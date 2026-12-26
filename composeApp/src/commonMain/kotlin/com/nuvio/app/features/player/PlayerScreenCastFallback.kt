@@ -88,6 +88,9 @@ internal fun PlayerScreenRuntime.castMediaRequest(
     contentId = playbackSession.videoId,
     sourceKey = activeSourceUrl,
     subtitles = selectedCastSubtitles,
+    seasonNumber = activeSeasonNumber,
+    episodeNumber = activeEpisodeNumber,
+    episodeTitle = activeEpisodeTitle,
 )
 
 internal val PlayerScreenRuntime.selectedCastAudio: AudioTrack?

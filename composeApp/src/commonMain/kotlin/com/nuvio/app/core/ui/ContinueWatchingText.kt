@@ -24,3 +24,10 @@ fun localizedContinueWatchingSubtitle(item: ContinueWatchingItem, compact: Boole
 
     return episodeTitle?.let { "$base • $it" } ?: base
 }
+
+@Composable
+internal fun localizedPlaybackSubtitle(seasonNumber: Int?, episodeNumber: Int?, episodeTitle: String?): String {
+    if (seasonNumber == null || episodeNumber == null) return stringResource(Res.string.media_movie)
+    val code = stringResource(Res.string.compose_player_episode_code_full, seasonNumber, episodeNumber)
+    return localizedEpisodeTitle(episodeTitle, episodeNumber)?.let { "$code • $it" } ?: code
+}
