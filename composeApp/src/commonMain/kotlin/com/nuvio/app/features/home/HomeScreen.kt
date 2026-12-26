@@ -35,6 +35,7 @@ import com.nuvio.app.core.ui.ScreenActivityEffect
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.NuvioNetworkOfflineCard
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
+import com.nuvio.app.core.ui.nuvioStatusBarTopPadding
 import com.nuvio.app.core.ui.rememberHeroStretchState
 import com.nuvio.app.core.ui.rememberPosterCardStyleUiState
 import com.nuvio.app.core.ui.withDuplicateSafeLazyKeys
@@ -104,6 +105,8 @@ import com.nuvio.app.features.watching.domain.WatchingContentRef
 import com.nuvio.app.features.watching.domain.daysUntilExplicitRelease
 import com.nuvio.app.features.watching.domain.isReleasedBy
 import com.nuvio.app.features.collection.CollectionRepository
+import com.nuvio.app.features.player.cast.CastHomePlacement
+import com.nuvio.app.features.player.cast.isCastHomeControlVisible
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.home.components.HomeCollectionRowSection
 import kotlinx.coroutines.Dispatchers
@@ -1055,6 +1058,13 @@ fun HomeScreen(
         homeCatalogLoading = homeUiState.isLoading,
     )
     val showNoSources = !hasActiveAddons && !hasServerLibraries && !hasRenderableCollectionRows
+    val showNoRows = homeUiState.sections.isEmpty() && homeUiState.heroItems.isEmpty() &&
+        (!continueWatchingPreferences.isVisible || !hasContinueWatchingRows) &&
+        !hasRenderableCollectionRows
+    val hasContent = !isInitialHomeContentLoading && !showNoSources && !showNoRows
+    LaunchedEffect(hasContent) { CastHomePlacement.hasContent = hasContent }
+    LaunchedEffect(homeListState) { CastHomePlacement.listState = homeListState }
+    val castControlVisible = isCastHomeControlVisible()
     val initialContentReady = hasRenderableHomeRows || (showNoSources && !isInitialHomeContentLoading)
     var initialContentReported by remember { mutableStateOf(false) }
 
@@ -1108,7 +1118,11 @@ fun HomeScreen(
         NuvioScreen(
             modifier = Modifier.fillMaxSize().then(heroStretchModifier),
             horizontalPadding = 0.dp,
-            topPadding = if (showHeroSlot) 0.dp else null,
+            topPadding = when {
+                showHeroSlot -> 0.dp
+                castControlVisible -> nuvioStatusBarTopPadding() + CastHomePlacement.reservedHeight
+                else -> null
+            },
             listState = homeListState,
         ) {
             if (showHeroSlot) {
@@ -1227,9 +1241,7 @@ fun HomeScreen(
                     }
                 }
 
-                homeUiState.sections.isEmpty() && homeUiState.heroItems.isEmpty() &&
-                    (!continueWatchingPreferences.isVisible || !hasContinueWatchingRows) &&
-                    !hasRenderableCollectionRows -> {
+                showNoRows -> {
                     item(key = "home_empty", contentType = "empty") {
                         val loadFailed = !homeUiState.errorMessage.isNullOrBlank()
                         if (networkStatusUiState.isOfflineLike && loadFailed) {
