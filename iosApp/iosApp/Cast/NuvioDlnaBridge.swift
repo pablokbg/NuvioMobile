@@ -313,6 +313,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         audioTrackIndex: Int32,
         audioLanguage: String
     ) {
+        if queue.sync(execute: { connected != nil }) { keepAlive.start() }
         queue.async { [weak self] in
             guard let self, let renderer = self.connected else { return }
             self.loadId += 1

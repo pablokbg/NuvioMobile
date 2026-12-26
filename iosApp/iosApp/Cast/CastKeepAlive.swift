@@ -1,26 +1,38 @@
 import AVFoundation
+import UIKit
 
 final class CastKeepAlive {
     private var player: AVAudioPlayer?
-    private var observer: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
     private let audioHold = CastAudioHold()
 
     func start() {
-        DispatchQueue.main.async { [self] in
-            guard player == nil else { return }
-            audioHold.isHeld = true
-            player = try? AVAudioPlayer(data: Self.silence)
-            player?.numberOfLoops = -1
-            observer = NotificationCenter.default.addObserver(
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [self] in start() }
+            return
+        }
+        guard player == nil else { return }
+        audioHold.isHeld = true
+        player = try? AVAudioPlayer(data: Self.silence)
+        player?.numberOfLoops = -1
+        observers = [
+            NotificationCenter.default.addObserver(
                 forName: AVAudioSession.interruptionNotification,
                 object: AVAudioSession.sharedInstance(),
                 queue: .main
             ) { [weak self] notification in
                 let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
                 if type == AVAudioSession.InterruptionType.ended.rawValue { self?.play() }
-            }
-            play()
-        }
+            },
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.willResignActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                if self?.player?.isPlaying == false { self?.play() }
+            },
+        ]
+        play()
     }
 
     func stop() {
@@ -28,8 +40,8 @@ final class CastKeepAlive {
             player?.stop()
             player = nil
             audioHold.isHeld = false
-            observer.map(NotificationCenter.default.removeObserver)
-            observer = nil
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = []
         }
     }
 

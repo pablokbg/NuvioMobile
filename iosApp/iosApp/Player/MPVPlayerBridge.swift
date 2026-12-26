@@ -647,6 +647,9 @@ final class MPVPlayerViewController: UIViewController {
         resumesOnForeground = isPlayerPlaying
         if pictureInPictureController?.enteredBackground() == true { return }
         pauseBackgroundPlayback()
+        guard remotePlayback != nil else { return }
+        publishNowPlayingForPlaybackSession()
+        syncNowPlayingPlaybackState(isPlaying: isPlayerPlaying, force: true)
     }
 
     func pauseBackgroundPlayback() {
@@ -1157,7 +1160,8 @@ final class MPVPlayerViewController: UIViewController {
         guard mpv != nil else { return }
         let changed = (remotePlayback == nil) != (playback == nil)
         remotePlayback = playback
-        syncNowPlayingPlaybackState(isPlaying: isPlayerPlaying, force: changed)
+        let refresh = playback != nil && nowPlayingController.isStale
+        syncNowPlayingPlaybackState(isPlaying: isPlayerPlaying, force: changed || refresh)
     }
 
     private func syncNowPlayingPlaybackState(isPlaying: Bool, force: Bool = false) {

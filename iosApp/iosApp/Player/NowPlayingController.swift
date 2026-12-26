@@ -124,6 +124,10 @@ final class PlayerNowPlayingController {
         applyNowPlayingInfo()
     }
 
+    var isStale: Bool {
+        ProcessInfo.processInfo.systemUptime - publishedPlaybackState.sampledAt >= 5
+    }
+
     func clear() {
         artworkTask?.cancel()
         artworkTask = nil
@@ -134,6 +138,7 @@ final class PlayerNowPlayingController {
         publishedPlaybackState = PlaybackState()
         DispatchQueue.main.async {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            MPNowPlayingInfoCenter.default().playbackState = .stopped
         }
     }
 
@@ -165,6 +170,7 @@ final class PlayerNowPlayingController {
             }
 
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            MPNowPlayingInfoCenter.default().playbackState = self.playbackState.isPlaying ? .playing : .paused
             self.publishedPlaybackState = self.playbackState
             self.publishedPlaybackState.sampledAt = ProcessInfo.processInfo.systemUptime
         }
