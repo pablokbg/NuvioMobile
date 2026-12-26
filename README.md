@@ -20,6 +20,8 @@
 - Conversión de audio Dolby Digital, Dolby Digital Plus y DTS a AAC estéreo en Google Cast, sin recodificar el vídeo.
 - Conversión de MKV a HLS en el dispositivo para AirPlay, sin recodificar el vídeo.
 - Subtítulos en la TV: los elegidos en el reproductor, tanto los integrados en un MKV como los de un complemento, con su retraso. Se pueden cambiar durante el envío.
+- Estilo de los subtítulos en la TV: tamaño, color, fondo, opacidad y negrita. Los cambios hechos en el reproductor o en Ajustes se aplican durante el envío.
+- Barra de reproducción en la pantalla de inicio durante el envío, con pausa y acceso directo al reproductor.
 - Cambio automático a una fuente de 1080p o inferior cuando el receptor de Google Cast rechaza la original.
 - Reanudación desde la última posición de reproducción.
 - Control desde la aplicación y desde los controles multimedia del sistema.
@@ -30,18 +32,19 @@
 
 | Protocolo | MP4 | MKV | HLS | Subtítulos |
 |---|:---:|:---:|:---:|:---:|
-| DLNA / UPnP | ✓ | ✓ | – | Experimental |
+| DLNA / UPnP | ✓ | ✓ | – | ✓ |
 | Google Cast | ✓ | ✓ | ✓ | Experimental |
-| AirPlay | Experimental | Experimental | Experimental | Experimental |
+| AirPlay | Experimental | ✓ | Experimental | ✓ |
 
-El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. «Experimental» indica que la función está implementada, pero pendiente de validación.
+El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. El estilo se envía con los mecanismos estándar de cada protocolo, por lo que su aspecto final depende del receptor; la tipografía, la sombra y el redondeo del fondo no se envían. En DLNA, cambiar los subtítulos o su estilo recarga el vídeo en la misma posición. «Experimental» indica que la función está implementada, pero pendiente de validación.
 
-> **Estado de la validación.** DLNA y Google Cast se han probado con receptores físicos desde el simulador de iOS. En iPhone se han comprobado el envío por DLNA y Google Cast y los controles en la pantalla de bloqueo. AirPlay se ha probado con un receptor físico desde macOS, con el mismo conversor. Los subtítulos se han enviado por DLNA a un receptor físico, que los ha descargado, y se han reproducido en iOS con el conversor de AirPlay. Queda pendiente AirPlay en iPhone y confirmar los subtítulos en la pantalla del receptor.
+> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por DLNA y AirPlay y los controles en la pantalla de bloqueo. Los cambios de estilo se han enviado por DLNA a un receptor físico desde el simulador de iOS. Queda pendiente confirmar el aspecto de los subtítulos en la pantalla del receptor.
 
 ### Hoja de ruta
 
 - Validación de audio TrueHD.
-- Validación de los subtítulos en Google Cast y AirPlay.
+- Validación de los subtítulos en Google Cast.
+- Validación del estilo de los subtítulos en Google Cast y AirPlay.
 
 ## Instalación
 
@@ -71,7 +74,7 @@ cd NuvioMobile
 
 ## English
 
-Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting over DLNA/UPnP, Google Cast and AirPlay. Only iOS is supported. See the compatibility table above for supported containers. DLNA and Google Cast have been tested with physical receivers from the iOS simulator; on iPhone, DLNA, Google Cast and the lock screen controls have been checked, while AirPlay is still pending; AirPlay has been tested with a physical receiver from macOS. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
+Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting over DLNA/UPnP, Google Cast and AirPlay. Only iOS is supported. See the compatibility table above for supported containers. Casting over the three protocols, and subtitles over DLNA and AirPlay, have been checked on iPhone with physical receivers. Subtitle size, colours and background follow the app settings while casting; this is still being validated on Google Cast and AirPlay. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
 
 ## Licencia y créditos
 
