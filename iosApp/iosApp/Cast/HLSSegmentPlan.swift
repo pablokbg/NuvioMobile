@@ -29,7 +29,15 @@ struct HLSSegmentPlan: Equatable {
 
     func length(_ index: Int) -> Int64 { end(of: index) - starts[index] }
 
-    var mediaPlaylist: String {
+    var mediaPlaylist: String { playlist(map: "init.mp4", suffix: "m4s") }
+
+    var subtitlePlaylist: String { playlist(map: nil, suffix: "vtt") }
+
+    func milliseconds(of index: Int) -> (start: Int64, end: Int64) {
+        (starts[index] * 1000 / Self.timescale, end(of: index) * 1000 / Self.timescale)
+    }
+
+    private func playlist(map: String?, suffix: String) -> String {
         let seconds = (0..<count).map { Double(length($0)) / Double(Self.timescale) }
         var lines = [
             "#EXTM3U",
@@ -38,11 +46,11 @@ struct HLSSegmentPlan: Equatable {
             "#EXT-X-MEDIA-SEQUENCE:0",
             "#EXT-X-PLAYLIST-TYPE:VOD",
             "#EXT-X-INDEPENDENT-SEGMENTS",
-            "#EXT-X-MAP:URI=\"init.mp4\"",
         ]
+        if let map { lines.append("#EXT-X-MAP:URI=\"\(map)\"") }
         for (index, length) in seconds.enumerated() {
             lines.append(String(format: "#EXTINF:%.5f,", locale: Locale(identifier: "en_US_POSIX"), length))
-            lines.append("\(index).m4s")
+            lines.append("\(index).\(suffix)")
         }
         lines.append("#EXT-X-ENDLIST")
         return lines.joined(separator: "\n") + "\n"

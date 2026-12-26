@@ -56,6 +56,15 @@ enum CastInitialization {
         """
     }
 
+    static func addingSubtitles(to playlist: String, language: String) -> String {
+        let name = Locale(identifier: language).localizedString(forLanguageCode: language) ?? language
+        let rendition = "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subtitles\",NAME=\"\(name)\",LANGUAGE=\"\(language)\""
+            + ",DEFAULT=YES,AUTOSELECT=YES,FORCED=NO,URI=\"subtitles.m3u8\"\n"
+        return playlist.components(separatedBy: "\n").map { line in
+            line.hasPrefix("#EXT-X-STREAM-INF:") ? rendition + line + ",SUBTITLES=\"subtitles\"" : line
+        }.joined(separator: "\n")
+    }
+
     private static func transfer(_ video: UnsafeMutablePointer<AVCodecParameters>) -> AVColorTransferCharacteristic {
         guard video.pointee.color_trc == AVCOL_TRC_UNSPECIFIED,
               let codec = avcodec_find_decoder(video.pointee.codec_id) else { return video.pointee.color_trc }

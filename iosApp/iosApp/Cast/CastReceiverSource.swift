@@ -4,6 +4,7 @@ struct CastReceiverMedia {
     let url: URL
     let contentType: String
     let isConverted: Bool
+    var subtitlesURL: URL?
 }
 
 final class CastReceiverSource {
@@ -19,6 +20,8 @@ final class CastReceiverSource {
         contentType: String,
         headersJson: String,
         audio: CastAudioChoice,
+        subtitles: CastSubtitles? = nil,
+        listsSubtitles: Bool = false,
         access: CastServerAccess?,
         alwaysConverts: Bool = false,
         completion: @escaping (CastReceiverMedia?) -> Void
@@ -42,7 +45,7 @@ final class CastReceiverSource {
                 url: url,
                 headers: AirPlayMediaSupport.headers(headersJson),
                 audio: audio,
-                always: alwaysConverts,
+                always: alwaysConverts || subtitles != nil,
                 onCreate: { cancel in
                     DispatchQueue.main.async {
                         guard let self, self.generation == current else {
@@ -54,7 +57,13 @@ final class CastReceiverSource {
                 }
             )
             guard let remuxer,
-                  let server = CastHLSServer(remuxer: remuxer, access: access, localAddress: address) else {
+                  let server = CastHLSServer(
+                      remuxer: remuxer,
+                      subtitles: subtitles,
+                      listsSubtitles: listsSubtitles,
+                      access: access,
+                      localAddress: address
+                  ) else {
                 deliver(nil)
                 return
             }
@@ -65,8 +74,15 @@ final class CastReceiverSource {
                 }
                 self.server = server
                 server.start { value in
-                    deliver(value.flatMap(URL.init(string:)).map {
-                        CastReceiverMedia(url: $0, contentType: Self.playlistType, isConverted: true)
+                    deliver(value.flatMap(URL.init(string:)).map { address in
+                        CastReceiverMedia(
+                            url: address,
+                            contentType: Self.playlistType,
+                            isConverted: true,
+                            subtitlesURL: subtitles.map { _ in
+                                address.deletingLastPathComponent().appending(path: "subtitles.vtt")
+                            }
+                        )
                     })
                 }
             }

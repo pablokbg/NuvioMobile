@@ -8,6 +8,7 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
 
     private let connection: NWConnection
     private let source: CastMediaSource
+    private let subtitles: CastSubtitles?
     private let path: String
     private let queue: DispatchQueue
     private var session: URLSession?
@@ -17,11 +18,19 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     private var isPaused = false
     private var range = HTTPByteRange(start: 0, end: 0)
     private var isPartial = false
+    private var isWaitingForSubtitles = false
     private var onFinish: (() -> Void)?
 
-    init(connection: NWConnection, source: CastMediaSource, path: String, queue: DispatchQueue) {
+    init(
+        connection: NWConnection,
+        source: CastMediaSource,
+        subtitles: CastSubtitles?,
+        path: String,
+        queue: DispatchQueue
+    ) {
         self.connection = connection
         self.source = source
+        self.subtitles = subtitles
         self.path = path
         self.queue = queue
     }
@@ -37,7 +46,7 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
         connection.start(queue: queue)
         readHeader()
         queue.asyncAfter(deadline: .now() + 10) { [weak self] in
-            guard let self, self.session == nil else { return }
+            guard let self, self.session == nil, !self.isWaitingForSubtitles else { return }
             self.cancel()
         }
     }
@@ -72,6 +81,10 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     private func handle(_ header: String) {
         let lines = header.components(separatedBy: "\r\n")
         let request = lines[0].split(separator: " ")
+        if let subtitles, request.count == 3, request[1] == CastMediaServer.subtitlesAddress(forVideo: path) {
+            deliver(subtitles, includesBody: request[0] == "GET")
+            return
+        }
         guard request.count == 3, request[1] == path else {
             respond("404 Not Found")
             return
@@ -93,6 +106,25 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
             isPartial = true
         }
         method == "HEAD" ? respond(status, mediaHeaders) : fetch()
+    }
+
+    private func deliver(_ subtitles: CastSubtitles, includesBody: Bool) {
+        isWaitingForSubtitles = true
+        subtitles.all { [weak self] cues in
+            self?.queue.async {
+                guard let self else { return }
+                guard !cues.isEmpty else {
+                    self.respond("404 Not Found")
+                    return
+                }
+                let body = Data(CastSubtitleFormat.srt(cues).utf8)
+                self.respond(
+                    "200 OK",
+                    ["Content-Type": "text/srt; charset=utf-8", "Content-Length": "\(body.count)"],
+                    body: includesBody ? body : Data()
+                )
+            }
+        }
     }
 
     private var status: String { isPartial ? "206 Partial Content" : "200 OK" }
@@ -125,8 +157,8 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
         task?.resume()
     }
 
-    private func respond(_ status: String, _ headers: [String: String] = ["Content-Length": "0"]) {
-        connection.send(content: head(status, headers), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
+    private func respond(_ status: String, _ headers: [String: String] = ["Content-Length": "0"], body: Data = Data()) {
+        connection.send(content: head(status, headers) + body, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
             self?.cancel()
         })
     }

@@ -7,18 +7,30 @@ final class CastMediaServer {
 
     private let queue = DispatchQueue(label: "com.nuvio.cast.media-server")
     private let source: CastMediaSource
+    private let subtitles: CastSubtitles?
     private let allowedHost: String
     private let localAddress: String
     private let path: String
     private var listener: NWListener?
     private var relays: [ObjectIdentifier: CastMediaRelay] = [:]
 
-    init?(source: CastMediaSource, allowedHost: String, localAddress: String) {
+    init?(
+        source: CastMediaSource,
+        subtitles: CastSubtitles? = nil,
+        allowedHost: String,
+        localAddress: String
+    ) {
         guard let token = Self.randomToken() else { return nil }
         self.source = source
+        self.subtitles = subtitles
         self.allowedHost = allowedHost
         self.localAddress = localAddress
         path = "/\(token)/video.\(source.pathExtension)"
+    }
+
+    static func subtitlesAddress(forVideo address: String) -> String {
+        guard let dot = address.lastIndex(of: "."), !address[dot...].contains("/") else { return address + ".srt" }
+        return address[..<dot] + ".srt"
     }
 
     func start(completion: @escaping (String?) -> Void) {
@@ -51,6 +63,7 @@ final class CastMediaServer {
     }
 
     func stop() {
+        subtitles?.cancel()
         queue.async { [self] in
             listener?.cancel()
             listener = nil
@@ -64,7 +77,13 @@ final class CastMediaServer {
             connection.cancel()
             return
         }
-        let relay = CastMediaRelay(connection: connection, source: source, path: path, queue: queue)
+        let relay = CastMediaRelay(
+            connection: connection,
+            source: source,
+            subtitles: subtitles,
+            path: path,
+            queue: queue
+        )
         let id = ObjectIdentifier(relay)
         relays[id] = relay
         relay.start { [weak self] in self?.relays[id] = nil }
