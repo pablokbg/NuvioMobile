@@ -58,6 +58,7 @@ import kotlin.math.roundToInt
 
 private const val AutoDismissDelayMs = 15_000L
 private const val SwipeDismissThreshold = 80f
+private val NativeTabBarHeight = 49.dp
 
 @Composable
 fun NuvioFloatingPrompt(
@@ -112,6 +113,7 @@ fun NuvioFloatingPrompt(
     val navBarBottom = nuvioBottomNavigationBarInsets()
         .asPaddingValues()
         .calculateBottomPadding()
+    val navBarGap = if (navBarBottom >= NativeTabBarHeight) NuvioTokens.Space.s8 else NuvioTokens.Space.s72
 
     AnimatedVisibility(
         visibleState = visibilityState,
@@ -122,7 +124,7 @@ fun NuvioFloatingPrompt(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = navBarBottom + NuvioTokens.Space.s72)
+                .padding(bottom = navBarBottom + navBarGap)
                 .padding(horizontal = tokens.spacing.screenHorizontal)
                 .offset { IntOffset(0, dragOffsetY.value.roundToInt().coerceAtLeast(0)) }
                 .pointerInput(Unit) {
