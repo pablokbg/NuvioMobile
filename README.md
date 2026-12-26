@@ -17,7 +17,8 @@
 - Detección automática de receptores en la red local.
 - Acceso al envío desde la pantalla de inicio y desde el reproductor. Con un receptor conectado, todo lo que se reproduce se envía a la TV.
 - Servidor local para receptores DLNA sin soporte HTTPS, activo solo durante el envío y con direcciones aleatorias.
-- Conversión de audio Dolby Digital y Dolby Digital Plus a AAC estéreo en Google Cast, sin recodificar el vídeo.
+- Conversión de audio Dolby Digital, Dolby Digital Plus y DTS a AAC estéreo en Google Cast, sin recodificar el vídeo.
+- Conversión de MKV a HLS en el dispositivo para AirPlay, sin recodificar el vídeo.
 - Cambio automático a una fuente de 1080p o inferior cuando el receptor de Google Cast rechaza la original.
 - Reanudación desde la última posición de reproducción.
 - Control desde la aplicación y desde los controles multimedia del sistema.
@@ -29,17 +30,16 @@
 | Protocolo | MP4 | MKV | HLS |
 |---|:---:|:---:|:---:|
 | DLNA / UPnP | ✓ | ✓ | – |
-| Google Cast | Experimental | ✓ | Experimental |
-| AirPlay | Experimental | – | Experimental |
+| Google Cast | ✓ | ✓ | ✓ |
+| AirPlay | Experimental | Experimental | Experimental |
 
-El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA y AirPlay también debe admitir el códec de audio. «Experimental» indica que la función está implementada, pero pendiente de validación.
+El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. «Experimental» indica que la función está implementada, pero pendiente de validación.
 
 > **Estado de la validación.** DLNA y Google Cast se han probado con receptores físicos desde el simulador de iOS. En iPhone se han comprobado el envío por Google Cast y los controles en la pantalla de bloqueo. Quedan pendientes DLNA en iPhone y AirPlay.
 
 ### Hoja de ruta
 
-- MKV mediante AirPlay.
-- Conversión de audio DTS y TrueHD.
+- Validación de audio TrueHD.
 - Subtítulos en el receptor.
 
 ## Instalación
@@ -48,7 +48,7 @@ El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su c
 2. Fírmala e instálala con [SideStore](https://sidestore.io/) o una herramienta equivalente.
 3. Concede el permiso de red local y conecta el iPhone y el receptor a la misma red.
 
-La IPA se distribuye sin firmar y sin claves de servicios externos; las funciones que dependen de ellas, como la cuenta de Nuvio, no están disponibles. iOS puede restringir la detección DLNA en aplicaciones firmadas con una cuenta gratuita de Apple.
+La IPA se distribuye sin firmar y sin claves de servicios externos; las funciones que dependen de ellas, como la cuenta de Nuvio, no están disponibles. En aplicaciones firmadas con una cuenta gratuita de Apple, iOS bloquea la búsqueda DLNA habitual; en ese caso se consulta directamente a cada equipo de la red local.
 
 ## Compilación
 
