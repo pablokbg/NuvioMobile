@@ -94,7 +94,11 @@ final class CastNowPlayingTests: XCTestCase {
             startPositionMs: 0,
             headersJson: "",
             audioTrackIndex: -1,
-            audioLanguage: ""
+            audioLanguage: "",
+            subtitleUrl: "",
+            subtitleTrackIndex: -1,
+            subtitleLanguage: "",
+            subtitleDelayMs: 0
         )
     }
 
@@ -120,7 +124,8 @@ private final class FakeCastBridge: NSObject, NuvioCastBridge {
     func setListener(listener: CastBridgeListener?) {}
     func loadMedia(
         url: String, title: String, subtitle: String, posterUrl: String, contentType: String,
-        startPositionMs: Int64, headersJson: String, audioTrackIndex: Int32, audioLanguage: String
+        startPositionMs: Int64, headersJson: String, audioTrackIndex: Int32, audioLanguage: String,
+        subtitleUrl: String, subtitleTrackIndex: Int32, subtitleLanguage: String, subtitleDelayMs: Int32
     ) {}
     func startDiscovery() {}
     func stopDiscovery() {}

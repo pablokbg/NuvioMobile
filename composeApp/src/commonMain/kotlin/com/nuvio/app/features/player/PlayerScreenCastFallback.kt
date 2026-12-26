@@ -64,7 +64,9 @@ internal suspend fun PlayerScreenRuntime.castNextSource(
     attempts.countFallback()
     NuvioToastController.show(getString(Res.string.cast_trying_other_source))
     val headers = sanitizePlaybackHeaders(replacement.behaviorHints.proxyHeaders?.request)
-    cast.loadMedia(castMediaRequest(url, replacement.streamLabel, headers, positionMs))
+    cast.loadMedia(
+        castMediaRequest(url, replacement.streamLabel, headers, positionMs).copy(isAlternateSource = true),
+    )
     return true
 }
 
@@ -85,6 +87,7 @@ internal fun PlayerScreenRuntime.castMediaRequest(
     audioLanguage = selectedCastAudio?.language ?: preferredAudioLanguageTargets.firstOrNull(),
     contentId = playbackSession.videoId,
     sourceKey = activeSourceUrl,
+    subtitles = selectedCastSubtitles,
 )
 
 internal val PlayerScreenRuntime.selectedCastAudio: AudioTrack?

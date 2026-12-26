@@ -49,6 +49,11 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
                 val isNewSource = sentSourceUrl != sourceUrl
                 sentSourceUrl = sourceUrl
                 if (!alreadyOnReceiver) {
+                    awaitCastSubtitleSelection()
+                    if (cast.connectionState != CastConnectionState.Connected || activeSourceUrl != sourceUrl) {
+                        sentSourceUrl = null
+                        return@collect
+                    }
                     cast.loadMedia(
                         castMediaRequest(
                             url = sourceUrl,
@@ -65,6 +70,8 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
                 }
             }
     }
+
+    LaunchedEffect(cast) { followCastSubtitleChanges(cast) }
 
     LaunchedEffect(cast, playerController) {
         val source = playerController as? PlayerSystemControlSource ?: return@LaunchedEffect

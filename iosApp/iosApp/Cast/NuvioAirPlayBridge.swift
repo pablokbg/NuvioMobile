@@ -38,6 +38,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private var timeObserver: Any?
     private var startPositionMs: Int64 = 0
     private var hasStarted = false
+    private var showsSubtitles = false
     private var hasBeenExternal = false
     private var attempt = 0
     private var convert: (() -> Void)?
@@ -108,7 +109,11 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         startPositionMs: Int64,
         headersJson: String,
         audioTrackIndex: Int32,
-        audioLanguage: String
+        audioLanguage: String,
+        subtitleUrl: String,
+        subtitleTrackIndex: Int32,
+        subtitleLanguage: String,
+        subtitleDelayMs: Int32
     ) {
         guard phase == .connected || phase == .casting else { return }
         closePlayer()
@@ -119,6 +124,25 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         hasStarted = false
         hasBeenExternal = false
         notifyChanged()
+        let choice = CastSubtitleChoice(
+            url: subtitleUrl,
+            trackIndex: subtitleTrackIndex,
+            language: subtitleLanguage,
+            delayMs: subtitleDelayMs
+        )
+        let isPlaylist = contentType == "application/x-mpegURL"
+        let mediaURL = AirPlayMediaSupport.playableURL(url, contentType: contentType)
+        let subtitles = isPlaylist ? nil : choice.map {
+            CastSubtitles(
+                $0,
+                videoURL: url,
+                headers: AirPlayMediaSupport.headers(headersJson),
+                startMs: startPositionMs,
+                onUnavailable: { [weak self] in self?.reportMissingSubtitles(current) }
+            )
+        }
+        if choice != nil, isPlaylist { reportMissingSubtitles(current) }
+        showsSubtitles = subtitles != nil
         let conversion = { [weak self] in
             guard let self else { return }
             self.convert = nil
@@ -127,18 +151,25 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
                 contentType: contentType,
                 headersJson: headersJson,
                 audio: CastAudioChoice(index: Int(audioTrackIndex), language: audioLanguage),
+                subtitles: subtitles,
+                listsSubtitles: true,
                 access: CastLocalNetwork.wifi().map(CastServerAccess.network),
                 alwaysConverts: true
             ) { [weak self] media in
                 guard let self, self.isCurrent(current, .casting) else { return }
                 guard let media else {
-                    self.fail(.unsupported)
+                    guard subtitles != nil, let mediaURL else {
+                        self.fail(.unsupported)
+                        return
+                    }
+                    self.reportMissingSubtitles(current)
+                    self.open(mediaURL, headers: AirPlayMediaSupport.headers(headersJson), title: title, current)
                     return
                 }
                 self.open(media.url, headers: [:], title: title, current)
             }
         }
-        guard let mediaURL = AirPlayMediaSupport.playableURL(url, contentType: contentType) else {
+        guard let mediaURL, subtitles == nil else {
             conversion()
             return
         }
@@ -284,6 +315,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
             return
         }
         guard item.status == .readyToPlay, !hasStarted else { return }
+        if showsSubtitles { selectSubtitles(item) }
         let begin = { [weak self] in
             guard let self, self.isCurrent(current, .casting), !self.hasStarted else { return }
             self.hasStarted = true
@@ -298,6 +330,21 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
             return
         }
         player?.seek(to: CMTime(value: startPositionMs, timescale: 1000)) { _ in DispatchQueue.main.async(execute: begin) }
+    }
+
+    private func selectSubtitles(_ item: AVPlayerItem) {
+        item.asset.loadMediaSelectionGroup(for: .legible) { group, _ in
+            DispatchQueue.main.async { [weak item] in
+                if let group, let option = group.options.first { item?.select(option, in: group) }
+            }
+        }
+    }
+
+    private func reportMissingSubtitles(_ current: Int) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isCurrent(current, .casting) else { return }
+            self.listenerRef?.onCastFailure(code: CastFailureCode.subtitles.rawValue)
+        }
     }
 
     private func handleExternalChange(_ current: Int) {

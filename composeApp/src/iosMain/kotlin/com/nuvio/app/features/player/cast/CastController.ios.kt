@@ -49,6 +49,10 @@ interface NuvioCastBridge {
         headersJson: String,
         audioTrackIndex: Int,
         audioLanguage: String,
+        subtitleUrl: String,
+        subtitleTrackIndex: Int,
+        subtitleLanguage: String,
+        subtitleDelayMs: Int,
     )
 
     fun play()
@@ -124,8 +128,8 @@ private class IosCastController(
     private val bridge: NuvioCastBridge,
 ) : CastController {
 
-    private var contentId: String? = null
-    private var sourceKey: String? = null
+    override var currentRequest: CastMediaRequest? = null
+        private set
 
     private val failureFlow = MutableSharedFlow<CastFailure>(extraBufferCapacity = 4)
     override val failures: Flow<CastFailure> = failureFlow
@@ -157,10 +161,10 @@ private class IosCastController(
         sync()
     }
 
-    override fun isPlayingContent(contentId: String): Boolean = isCasting && this.contentId == contentId
+    override fun isPlayingContent(contentId: String): Boolean = isCasting && currentRequest?.contentId == contentId
 
     override fun isPlayingSource(contentId: String, sourceKey: String): Boolean =
-        isPlayingContent(contentId) && this.sourceKey == sourceKey
+        isPlayingContent(contentId) && currentRequest?.sourceKey == sourceKey
 
     override fun watchReceivers(enabled: Boolean) = bridge.watchReceivers(enabled)
 
@@ -182,8 +186,7 @@ private class IosCastController(
     }
 
     override fun loadMedia(request: CastMediaRequest) {
-        contentId = request.contentId
-        sourceKey = request.sourceKey
+        currentRequest = request
         playbackSnapshot = CastPlaybackSnapshot(isBuffering = true, positionMs = request.startPositionMs)
         bridge.loadMedia(
             url = request.url,
@@ -195,6 +198,10 @@ private class IosCastController(
             headersJson = encodeCastHeaders(request.headers),
             audioTrackIndex = request.audioTrackIndex,
             audioLanguage = request.audioLanguage.orEmpty(),
+            subtitleUrl = request.subtitles?.url.orEmpty(),
+            subtitleTrackIndex = request.subtitles?.trackIndex?.takeUnless { request.isAlternateSource } ?: -1,
+            subtitleLanguage = request.subtitles?.language.orEmpty(),
+            subtitleDelayMs = request.subtitles?.delayMs ?: 0,
         )
     }
 
@@ -277,6 +284,9 @@ private class CombinedIosCastController(
 
     override val playbackSnapshot: CastPlaybackSnapshot
         get() = active?.takeIf { it.isCasting }?.playbackSnapshot ?: CastPlaybackSnapshot()
+
+    override val currentRequest: CastMediaRequest?
+        get() = active?.currentRequest
 
     override val failures: Flow<CastFailure> = backends.map { it.failures }.merge()
 

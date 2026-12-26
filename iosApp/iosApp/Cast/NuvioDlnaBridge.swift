@@ -314,8 +314,18 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         startPositionMs: Int64,
         headersJson: String,
         audioTrackIndex: Int32,
-        audioLanguage: String
+        audioLanguage: String,
+        subtitleUrl: String,
+        subtitleTrackIndex: Int32,
+        subtitleLanguage: String,
+        subtitleDelayMs: Int32
     ) {
+        let choice = CastSubtitleChoice(
+            url: subtitleUrl,
+            trackIndex: subtitleTrackIndex,
+            language: subtitleLanguage,
+            delayMs: subtitleDelayMs
+        )
         if queue.sync(execute: { connected != nil }) { keepAlive.start() }
         queue.async { [weak self] in
             guard let self, let renderer = self.connected else { return }
@@ -334,14 +344,23 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             self.pendingSeek = startPositionMs > 0 ? (startPositionMs, 3) : nil
             self.isSeeking = false
             self.notifyChanged()
-            self.prepareUrl(url, contentType, headersJson, renderer) { [weak self] resolved in
+            let subtitles = choice.map {
+                CastSubtitles(
+                    $0,
+                    videoURL: url,
+                    headers: AirPlayMediaSupport.headers(headersJson),
+                    startMs: startPositionMs,
+                    onUnavailable: { [weak self] in self?.reportMissingSubtitles(current) }
+                )
+            }
+            self.prepareUrl(url, contentType, headersJson, subtitles, renderer) { [weak self] resolved in
                 self?.queue.async {
                     guard let self, self.loadId == current else { return }
                     guard let resolved else {
                         self.fail(.playback)
                         return
                     }
-                    self.open(resolved.url, resolved.contentType, title, startPositionMs, renderer, current)
+                    self.open(resolved.url, resolved.contentType, title, subtitles != nil && self.server != nil, renderer, current)
                 }
             }
         }
@@ -351,6 +370,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         _ url: String,
         _ contentType: String,
         _ headersJson: String,
+        _ subtitles: CastSubtitles?,
         _ renderer: DlnaRenderer,
         completion: @escaping ((url: String, contentType: String)?) -> Void
     ) {
@@ -366,7 +386,12 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         let headers = AirPlayMediaSupport.headers(headersJson)
         CastMediaSource.probe(url: target, headers: headers, fallbackType: contentType, session: session) { [weak self] source in
             guard let self, let source,
-                  let server = CastMediaServer(source: source, allowedHost: host, localAddress: address) else {
+                  let server = CastMediaServer(
+                      source: source,
+                      subtitles: subtitles,
+                      allowedHost: host,
+                      localAddress: address
+                  ) else {
                 completion(nil)
                 return
             }
@@ -383,20 +408,23 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         _ url: String,
         _ contentType: String,
         _ title: String,
-        _ startPositionMs: Int64,
+        _ hasSubtitles: Bool,
         _ renderer: DlnaRenderer,
         _ current: Int
     ) {
-        let didl = buildDidl(url: url, title: title, contentType: contentType)
+        let didl = buildDidl(
+            url: url,
+            title: title,
+            contentType: contentType,
+            subtitlesUrl: hasSubtitles ? CastMediaServer.subtitlesAddress(forVideo: url) : nil
+        )
         let inner = "<InstanceID>0</InstanceID>" +
             "<CurrentURI>\(xmlEscape(url))</CurrentURI>" +
             "<CurrentURIMetaData>\(xmlEscape(didl))</CurrentURIMetaData>"
         request(renderer, "SetAVTransportURI", inner, 20, current) { [weak self] in
             guard let self else { return }
-            self.request(renderer, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>", 90, current) { [weak self] in
-                guard let self else { return }
-                self.startPolling(renderer)
-            }
+            self.request(renderer, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>", 90, current) {}
+            self.startPolling(renderer)
         }
     }
 
@@ -440,6 +468,13 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                 self.pendingSeek = isDone ? nil : (request.positionMs, request.attempts - 1)
                 if !succeeded { NSLog("NuvioCastDlna: Seek not confirmed (%d left)", request.attempts - 1) }
             }
+        }
+    }
+
+    private func reportMissingSubtitles(_ current: Int) {
+        queue.async { [weak self] in
+            guard let self, self.casting, self.loadId == current else { return }
+            DispatchQueue.main.async { self.listenerRef?.onCastFailure(code: CastFailureCode.subtitles.rawValue) }
         }
     }
 
@@ -586,14 +621,20 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         return unescapeXml(String(xml[group]))
     }
 
-    private func buildDidl(url: String, title: String, contentType: String) -> String {
+    private func buildDidl(url: String, title: String, contentType: String, subtitlesUrl: String?) -> String {
+        let subtitles = subtitlesUrl.map(xmlEscape).map {
+            "<res protocolInfo=\"http-get:*:text/srt:*\">\($0)</res>" +
+                "<sec:CaptionInfoEx sec:type=\"srt\">\($0)</sec:CaptionInfoEx>"
+        } ?? ""
         return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" " +
             "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
-            "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">" +
+            "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" " +
+            "xmlns:sec=\"http://www.sec.co.kr/\">" +
             "<item id=\"0\" parentID=\"-1\" restricted=\"1\">" +
             "<dc:title>\(xmlEscape(title))</dc:title>" +
             "<upnp:class>object.item.videoItem</upnp:class>" +
             "<res protocolInfo=\"http-get:*:\(contentType):\(CastMediaServer.dlnaFeatures)\">\(xmlEscape(url))</res>" +
+            subtitles +
             "</item></DIDL-Lite>"
     }
 

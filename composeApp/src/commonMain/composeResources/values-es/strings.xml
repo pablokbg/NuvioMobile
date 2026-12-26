@@ -2570,6 +2570,7 @@
     <string name="cast_trying_other_source">La tele no admite esta fuente. Probando con otra…</string>
     <string name="cast_error_playback">La tele ha rechazado el vídeo o no ha podido abrirlo.</string>
     <string name="cast_error_no_video">La tele se ha conectado, pero no muestra el vídeo.</string>
+    <string name="cast_error_subtitles">Estos subtítulos no se pueden enviar a la tele.</string>
     <string name="cast_status_connecting">Conectando…</string>
     <string name="cast_status_casting_to">Enviando a %1$s</string>
     <string name="compose_about_unofficial_fork">Fork no oficial de la app Nuvio</string>

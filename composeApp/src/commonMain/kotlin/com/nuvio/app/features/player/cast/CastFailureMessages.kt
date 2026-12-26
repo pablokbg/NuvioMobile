@@ -7,6 +7,7 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.cast_error_connection
 import nuvio.composeapp.generated.resources.cast_error_no_video
 import nuvio.composeapp.generated.resources.cast_error_playback
+import nuvio.composeapp.generated.resources.cast_error_subtitles
 import nuvio.composeapp.generated.resources.cast_error_unsupported
 import org.jetbrains.compose.resources.getString
 
@@ -18,6 +19,7 @@ internal suspend fun showCastFailure(failure: CastFailure) {
                 CastFailure.Unsupported -> Res.string.cast_error_unsupported
                 CastFailure.Playback, CastFailure.SourceRejected -> Res.string.cast_error_playback
                 CastFailure.NoVideo -> Res.string.cast_error_no_video
+                CastFailure.Subtitles -> Res.string.cast_error_subtitles
             },
         ),
     )

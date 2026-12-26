@@ -101,7 +101,11 @@ final class CastNowPlayingBridge: NSObject, NuvioCastBridge, CastBridgeListener,
         startPositionMs: Int64,
         headersJson: String,
         audioTrackIndex: Int32,
-        audioLanguage: String
+        audioLanguage: String,
+        subtitleUrl: String,
+        subtitleTrackIndex: Int32,
+        subtitleLanguage: String,
+        subtitleDelayMs: Int32
     ) {
         followsPlayer = true
         metadata = NowPlayingMetadata(title: title, subtitle: nil, artworkUrl: posterUrl)
@@ -114,7 +118,11 @@ final class CastNowPlayingBridge: NSObject, NuvioCastBridge, CastBridgeListener,
             startPositionMs: startPositionMs,
             headersJson: headersJson,
             audioTrackIndex: audioTrackIndex,
-            audioLanguage: audioLanguage
+            audioLanguage: audioLanguage,
+            subtitleUrl: subtitleUrl,
+            subtitleTrackIndex: subtitleTrackIndex,
+            subtitleLanguage: subtitleLanguage,
+            subtitleDelayMs: subtitleDelayMs
         )
     }
 

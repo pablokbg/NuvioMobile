@@ -33,6 +33,9 @@ interface CastController {
     val failures: Flow<CastFailure>
         get() = emptyFlow()
 
+    val currentRequest: CastMediaRequest?
+        get() = null
+
     fun isPlayingContent(contentId: String): Boolean = isCasting
 
     fun isPlayingSource(contentId: String, sourceKey: String): Boolean = isPlayingContent(contentId)

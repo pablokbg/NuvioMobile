@@ -29,6 +29,7 @@ final class NuvioCastBridgeCreatorImpl: NSObject, NuvioCastBridgeCreator {
 
 
 final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
+    private static let subtitleTrack = 1
 
     private weak var listenerRef: CastBridgeListener?
     private var remoteClient: GCKRemoteMediaClient?
@@ -37,6 +38,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private var start: CastStart?
     private var startTimer: Timer?
     private var lastPositionMs: Int64 = 0
+    private var openWithoutSubtitles: ((Int64) -> Void)?
     private var loadRequestID: GCKRequestID?
     private var seekRequestID: GCKRequestID?
 
@@ -133,7 +135,11 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         startPositionMs: Int64,
         headersJson: String,
         audioTrackIndex: Int32,
-        audioLanguage: String
+        audioLanguage: String,
+        subtitleUrl: String,
+        subtitleTrackIndex: Int32,
+        subtitleLanguage: String,
+        subtitleDelayMs: Int32
     ) {
         guard let session = sessionManager.currentCastSession, let client = session.remoteMediaClient else { return }
         let metadata = GCKMediaMetadata(metadataType: .movie)
@@ -144,26 +150,53 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         }
 
         bindRemoteClient(client)
+        openWithoutSubtitles = nil
         loadRequestID = nil
         seekRequestID = nil
         start = CastStart(positionMs: startPositionMs, contentType: contentType)
         keepAlive.start()
         watchStart()
         notifyChanged()
+        let choice = CastSubtitleChoice(
+            url: subtitleUrl,
+            trackIndex: subtitleTrackIndex,
+            language: subtitleLanguage,
+            delayMs: subtitleDelayMs
+        )
+        let subtitles = choice.map {
+            CastSubtitles(
+                $0,
+                videoURL: url,
+                headers: AirPlayMediaSupport.headers(headersJson),
+                startMs: startPositionMs,
+                onUnavailable: { [weak self] in self?.reportMissingSubtitles() }
+            )
+        }
         source.prepare(
             url: url,
             contentType: contentType,
             headersJson: headersJson,
             audio: CastAudioChoice(index: Int(audioTrackIndex), language: audioLanguage),
+            subtitles: subtitles,
             access: session.device.networkAddress.ipAddress.map(CastServerAccess.host)
         ) { [weak self] media in
             guard let self, let media, let position = self.start?.positionMs else { return }
-            self.open(media, metadata: metadata, positionMs: position, client: client)
+            if subtitles != nil, media.subtitlesURL == nil { self.reportMissingSubtitles() }
+            self.open(media, language: subtitles?.language, metadata: metadata, positionMs: position, client: client)
+            guard media.subtitlesURL != nil else { return }
+            self.openWithoutSubtitles = { [weak self, weak client] position in
+                guard let self, let client else { return }
+                var media = media
+                media.subtitlesURL = nil
+                self.reportMissingSubtitles()
+                self.open(media, language: nil, metadata: metadata, positionMs: position, client: client)
+            }
         }
     }
 
     private func open(
         _ media: CastReceiverMedia,
+        language: String?,
         metadata: GCKMediaMetadata,
         positionMs: Int64,
         client: GCKRemoteMediaClient
@@ -176,17 +209,38 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             infoBuilder.hlsSegmentFormat = .FMP4
             infoBuilder.hlsVideoSegmentFormat = .FMP4
         }
+        if let subtitlesURL = media.subtitlesURL {
+            let track = GCKMediaTrack(
+                identifier: Self.subtitleTrack,
+                contentIdentifier: subtitlesURL.absoluteString,
+                contentType: "text/vtt",
+                type: .text,
+                textSubtype: .subtitles,
+                name: nil,
+                languageCode: language,
+                customData: nil
+            )
+            infoBuilder.mediaTracks = [track].compactMap { $0 }
+            infoBuilder.textTrackStyle = GCKMediaTextTrackStyle.createDefault()
+        }
 
         let start = CastStart(positionMs: positionMs, contentType: media.contentType)
         let requestBuilder = GCKMediaLoadRequestDataBuilder()
         requestBuilder.mediaInformation = infoBuilder.build()
         requestBuilder.autoplay = true
+        if media.subtitlesURL != nil { requestBuilder.activeTrackIDs = [NSNumber(value: Self.subtitleTrack)] }
         requestBuilder.startTime = TimeInterval(start.loadPositionMs) / 1000.0
         self.start = start
         let request = client.loadMedia(with: requestBuilder.build())
         request.delegate = self
         loadRequestID = request.requestID
         watchStart()
+    }
+
+    private func reportMissingSubtitles() {
+        DispatchQueue.main.async { [weak self] in
+            self?.listenerRef?.onCastFailure(code: CastFailureCode.subtitles.rawValue)
+        }
     }
 
     private func watchStart() {
@@ -232,6 +286,11 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
     private func rejectSource() {
         startTimer?.invalidate()
+        if let retry = openWithoutSubtitles, start?.isPending == true {
+            openWithoutSubtitles = nil
+            retry(start?.positionMs ?? 0)
+            return
+        }
         source.stop()
         loadRequestID = nil
         seekRequestID = nil
@@ -307,6 +366,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         source.stop()
         keepAlive.stop()
         start = nil
+        openWithoutSubtitles = nil
         lastPositionMs = 0
         remoteClient?.remove(self)
         remoteClient = nil
