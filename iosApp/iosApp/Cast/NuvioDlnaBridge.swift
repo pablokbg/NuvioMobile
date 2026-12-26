@@ -41,7 +41,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var sweep: [String] = []
     private let portProbe = DlnaPortProbe()
     private var probedAt: [String: TimeInterval] = [:]
-    private static let probeInterval: TimeInterval = 15
+    private var probeInterval: TimeInterval { isPicking ? 15 : 60 }
     private static let gateway = "InternetGatewayDevice"
 
     private var group: NWConnectionGroup?
@@ -111,6 +111,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private func stopSsdp() {
         searchTimer?.cancel()
         searchTimer = nil
+        AirPlayReceiverBrowser.shared.stop()
         searcher.stop()
         group?.cancel()
         group = nil
@@ -127,6 +128,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func startSsdp() {
+        AirPlayReceiverBrowser.shared.start()
         startSearchTimer()
         guard group == nil, let port = NWEndpoint.Port(rawValue: ssdpPort) else { return }
         do {
@@ -155,6 +157,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         defer { searchTicks += 1 }
         if searchTicks < 8 || searchTicks.isMultiple(of: isPicking ? 2 : 16) { sendMSearch() }
         sweepNeighbours()
+        AirPlayReceiverBrowser.shared.dlnaHosts.forEach(probe)
         removeExpired()
     }
 
@@ -175,8 +178,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
 
     private func probe(_ host: String) {
         let now = ProcessInfo.processInfo.systemUptime
-        guard searcher.isMulticastBlocked, !renderers.contains(where: { $0.controlURL.host == host }),
-              now - (probedAt[host] ?? -Self.probeInterval) >= Self.probeInterval else { return }
+        guard searcher.isMulticastBlocked || searchTicks > 8, !renderers.contains(where: { $0.controlURL.host == host }),
+              now - (probedAt[host] ?? -probeInterval) >= probeInterval else { return }
         probedAt[host] = now
         portProbe.openPorts(host: host) { [weak self] ports in
             self?.queue.async { ports.forEach { self?.fetchRenderer("http://\(host):\($0)/", canProbe: false) } }
