@@ -67,7 +67,7 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
                             url = sourceUrl,
                             streamTitle = activeStreamTitle,
                             headers = activeSourceHeaders,
-                            positionMs = remotePositionMs(cast) ?: castStartPositionMs,
+                            positionMs = remotePositionMs(cast) ?: castHandoff.startPositionMs(castStartPositionMs),
                             audioTrackIndex = selectedCastAudio?.let(audioTracks::indexOf) ?: -1,
                         ),
                     )
@@ -91,6 +91,7 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
     // resume local playback from where the TV left off.
     LaunchedEffect(cast) {
         var wasMirroring = false
+        var remotePositionMs = 0L
         snapshotFlow { Triple(cast.isCasting, cast.isPlayingContent(playbackSession.videoId), cast.playbackSnapshot) }
             .collect { (casting, mirrors, snap) ->
                 if (mirrors) {
@@ -104,9 +105,11 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
                     playbackSnapshotMark = TimeSource.Monotonic.markNow()
                     initialLoadCompleted = true
                     initialSeekApplied = true
+                    remotePositionMs = snap.positionMs
                     wasMirroring = true
                 } else if (!casting && wasMirroring) {
-                    val resumeMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
+                    val resumeMs = remotePositionMs.coerceAtLeast(0L)
+                    castHandoff.leave(resumeMs)
                     playerController?.seekTo(resumeMs)
                     shouldPlay = true
                     playerController?.play()
@@ -150,6 +153,7 @@ internal fun PlayerScreenRuntime.seekCastTo(positionMs: Long): Boolean {
 }
 
 internal fun PlayerScreenRuntime.seekActivePlayerTo(positionMs: Long) {
+    castHandoff.clear()
     if (!seekCastTo(positionMs)) playerController?.seekTo(positionMs)
 }
 
