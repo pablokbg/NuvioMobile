@@ -2342,7 +2342,7 @@ internal fun MainAppContent(
                 CastHomeControl(modifier = Modifier.zIndex(16f))
             }
 
-            CastFailuresOutsidePlayer(playerVisible = currentRoute is PlayerRoute || visiblePlayerEntries > 0)
+            CastFailuresOutsidePlayer()
 
             NuvioToastHost(
                 modifier = Modifier

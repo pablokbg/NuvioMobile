@@ -24,11 +24,11 @@ internal suspend fun showCastFailure(failure: CastFailure) {
 }
 
 @Composable
-internal fun CastFailuresOutsidePlayer(playerVisible: Boolean) {
-    if (playerVisible) return
+internal fun CastFailuresOutsidePlayer() {
     val controller = rememberSharedCastController() ?: return
     LaunchedEffect(controller) {
         controller.failures.collect { failure ->
+            if (CastFailureOwner.isPlayer) return@collect
             if (failure == CastFailure.SourceRejected) controller.disconnect()
             showCastFailure(failure)
         }
