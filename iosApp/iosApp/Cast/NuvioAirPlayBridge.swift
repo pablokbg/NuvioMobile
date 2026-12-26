@@ -25,7 +25,9 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private let routePicker = AirPlayRoutePicker()
     private var phase = Phase.idle
     private var routeObserver: NSObjectProtocol?
+    private var adoption = AirPlayRouteAdoption()
     private var routeName = ""
+    private var isAwaitingRoute = false
     private let audioHold = CastAudioHold()
     private let source = CastReceiverSource()
     private var player: AVPlayer? {
@@ -40,6 +42,17 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private var attempt = 0
     private var convert: (() -> Void)?
 
+    override init() {
+        super.init()
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.routeChanged() }
+    }
+
+    deinit {
+        routeObserver.map(NotificationCenter.default.removeObserver)
+    }
+
     func setListener(listener: CastBridgeListener?) { listenerRef = listener }
 
     func watchReceivers(enabled: Bool) {}
@@ -52,6 +65,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
 
     func connect(deviceId: String) {
         endSession()
+        adoption.reset()
+        VideoRouteSession.prepareForReceiver()
         phase = .choosing
         attempt += 1
         let current = attempt
@@ -66,7 +81,9 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     func disconnect() {
+        guard phase != .idle else { return }
         endSession()
+        decline(.playback)
         notifyChanged()
     }
 
@@ -189,26 +206,45 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func waitForRoute(_ current: Int) {
-        if adoptRoute() { return }
-        routeObserver = NotificationCenter.default.addObserver(
-            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            guard let self, self.isCurrent(current, .choosing) else { return }
-            _ = self.adoptRoute()
-        }
+        isAwaitingRoute = true
+        routeChanged()
         after(Self.routeTimeout, current) { bridge in
             guard bridge.phase == .choosing else { return }
-            bridge.disconnect()
+            bridge.endSession()
+            bridge.notifyChanged()
         }
     }
 
-    private func adoptRoute() -> Bool {
-        guard let name = AirPlayRoutePicker.activeRouteName else { return false }
-        removeRouteObserver()
+    private func routeChanged() {
+        let name = AirPlayRoutePicker.activeRouteName
+        let supportsVideo = name.flatMap(AirPlayReceiverBrowser.shared.supportsVideo)
+        switch phase {
+        case .choosing where isAwaitingRoute:
+            if let name { adoptRoute(name) }
+        case .idle:
+            let session = AVAudioSession.sharedInstance()
+            guard adoption.shouldAdopt(route: name, supportsVideo: supportsVideo), let name,
+                  session.category == .playback, !CastAudioHold.isActive else { return }
+            adoptRoute(name)
+        default:
+            break
+        }
+    }
+
+    private func adoptRoute(_ name: String) {
+        isAwaitingRoute = false
+        attempt += 1
+        adoption.reset()
+        VideoRouteSession.prepareForReceiver()
         routeName = name
         phase = .connected
         notifyChanged()
-        return true
+    }
+
+    private func decline(_ failure: CastFailureCode) {
+        adoption.decline()
+        let supportsVideo = AirPlayReceiverBrowser.shared.supportsVideo(routeName)
+        if supportsVideo == true || failure != .noVideo { VideoRouteSession.keepLocalIfRouted() }
     }
 
     private func observe(_ player: AVPlayer, _ item: AVPlayerItem, _ current: Int) {
@@ -278,6 +314,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
 
     private func fail(_ failure: CastFailureCode) {
         endSession()
+        decline(failure)
         notifyChanged()
         listenerRef?.onCastFailure(code: failure.rawValue)
     }
@@ -285,7 +322,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private func endSession() {
         attempt += 1
         phase = .idle
-        removeRouteObserver()
+        isAwaitingRoute = false
         routePicker.cancel()
         closePlayer()
     }
@@ -306,11 +343,6 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         player = nil
-    }
-
-    private func removeRouteObserver() {
-        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
-        routeObserver = nil
     }
 
     private func isCurrent(_ value: Int, _ expected: Phase) -> Bool { attempt == value && phase == expected }

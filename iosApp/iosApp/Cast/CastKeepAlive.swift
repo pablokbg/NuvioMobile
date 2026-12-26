@@ -13,6 +13,7 @@ final class CastKeepAlive {
         }
         guard player == nil else { return }
         audioHold.isHeld = true
+        VideoRouteSession.keepLocalIfRouted()
         player = try? AVAudioPlayer(data: Self.silence)
         player?.numberOfLoops = -1
         observers = [

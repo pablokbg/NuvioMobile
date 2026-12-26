@@ -56,7 +56,7 @@ final class PlayerAudioSessionController: NSObject, CXCallObserverDelegate {
         let mixing = hasCall ?? callObserver.calls.contains { !$0.hasEnded }
         let options: AVAudioSession.CategoryOptions = mixing ? [.mixWithOthers] : []
         // Declare video so iOS does not present playback as music; long-form policies cannot mix.
-        let policy: AVAudioSession.RouteSharingPolicy = mixing ? .default : .longFormVideo
+        let policy: AVAudioSession.RouteSharingPolicy = mixing ? .default : VideoRouteSession.policy
         do {
             if session.category != .playback || session.mode != .moviePlayback ||
                 session.categoryOptions != options || session.routeSharingPolicy != policy {
