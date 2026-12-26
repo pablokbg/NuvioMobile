@@ -19,6 +19,7 @@
 - Servidor local para receptores DLNA sin soporte HTTPS, activo solo durante el envío y con direcciones aleatorias.
 - Conversión de audio Dolby Digital, Dolby Digital Plus y DTS a AAC estéreo en Google Cast, sin recodificar el vídeo.
 - Conversión de MKV a HLS en el dispositivo para AirPlay, sin recodificar el vídeo.
+- Subtítulos en la TV: los elegidos en el reproductor, tanto los integrados en un MKV como los de un complemento, con su retraso. Se pueden cambiar durante el envío.
 - Cambio automático a una fuente de 1080p o inferior cuando el receptor de Google Cast rechaza la original.
 - Reanudación desde la última posición de reproducción.
 - Control desde la aplicación y desde los controles multimedia del sistema.
@@ -27,20 +28,20 @@
 
 ## Compatibilidad
 
-| Protocolo | MP4 | MKV | HLS |
-|---|:---:|:---:|:---:|
-| DLNA / UPnP | ✓ | ✓ | – |
-| Google Cast | ✓ | ✓ | ✓ |
-| AirPlay | Experimental | Experimental | Experimental |
+| Protocolo | MP4 | MKV | HLS | Subtítulos |
+|---|:---:|:---:|:---:|:---:|
+| DLNA / UPnP | ✓ | ✓ | – | Experimental |
+| Google Cast | ✓ | ✓ | ✓ | Experimental |
+| AirPlay | Experimental | Experimental | Experimental | Experimental |
 
-El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. «Experimental» indica que la función está implementada, pero pendiente de validación.
+El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. «Experimental» indica que la función está implementada, pero pendiente de validación.
 
-> **Estado de la validación.** DLNA y Google Cast se han probado con receptores físicos desde el simulador de iOS. En iPhone se han comprobado el envío por DLNA y Google Cast y los controles en la pantalla de bloqueo. AirPlay se ha probado con un receptor físico desde macOS, con el mismo conversor. Queda pendiente AirPlay en iPhone.
+> **Estado de la validación.** DLNA y Google Cast se han probado con receptores físicos desde el simulador de iOS. En iPhone se han comprobado el envío por DLNA y Google Cast y los controles en la pantalla de bloqueo. AirPlay se ha probado con un receptor físico desde macOS, con el mismo conversor. Los subtítulos se han enviado por DLNA a un receptor físico, que los ha descargado, y se han reproducido en iOS con el conversor de AirPlay. Queda pendiente AirPlay en iPhone y confirmar los subtítulos en la pantalla del receptor.
 
 ### Hoja de ruta
 
 - Validación de audio TrueHD.
-- Subtítulos en el receptor.
+- Validación de los subtítulos en Google Cast y AirPlay.
 
 ## Instalación
 
