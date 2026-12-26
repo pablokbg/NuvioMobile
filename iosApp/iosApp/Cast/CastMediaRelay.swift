@@ -5,11 +5,12 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     private static let maximumHeaderBytes = 16_384
     private static let pauseThreshold = 4_194_304
     private static let resumeThreshold = 1_048_576
+    private static let maximumRetries = 5
+    private static let retryDelay: TimeInterval = 1
 
     private let connection: NWConnection
     private let source: CastMediaSource
-    private let subtitles: CastSubtitles?
-    private let subtitleStyle: CastSubtitleStyle
+    private let subtitles: CastSubtitleDelivery?
     private let path: String
     private let queue: DispatchQueue
     private var session: URLSession?
@@ -17,6 +18,9 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     private var buffer = Data()
     private var pendingBytes = 0
     private var isPaused = false
+    private var received: Int64 = 0
+    private var retries = 0
+    private var hasSentHead = false
     private var range = HTTPByteRange(start: 0, end: 0)
     private var isPartial = false
     private var isWaitingForSubtitles = false
@@ -25,15 +29,13 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     init(
         connection: NWConnection,
         source: CastMediaSource,
-        subtitles: CastSubtitles?,
-        subtitleStyle: CastSubtitleStyle,
+        subtitles: CastSubtitleDelivery?,
         path: String,
         queue: DispatchQueue
     ) {
         self.connection = connection
         self.source = source
         self.subtitles = subtitles
-        self.subtitleStyle = subtitleStyle
         self.path = path
         self.queue = queue
     }
@@ -113,19 +115,15 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
         method == "HEAD" ? respond(status, mediaHeaders) : fetch()
     }
 
-    private func deliver(_ subtitles: CastSubtitles, format: String, includesBody: Bool) {
+    private func deliver(_ subtitles: CastSubtitleDelivery, format: String, includesBody: Bool) {
         isWaitingForSubtitles = true
-        subtitles.all { [weak self] cues in
+        subtitles.file(format) { [weak self] body in
             self?.queue.async {
                 guard let self else { return }
-                guard !cues.isEmpty else {
+                guard let body else {
                     self.respond("404 Not Found")
                     return
                 }
-                let text = format == "ass"
-                    ? AdvancedSubtitleWriter.text(cues, style: self.subtitleStyle)
-                    : CastSubtitleFormat.srt(cues)
-                let body = Data(text.utf8)
                 self.respond(
                     "200 OK",
                     ["Content-Type": "text/\(format); charset=utf-8", "Content-Length": "\(body.count)"],
@@ -150,19 +148,36 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     }
 
     private func fetch() {
-        var request = URLRequest(url: source.url, timeoutInterval: 60)
-        source.headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        request.setValue(range.requestValue, forHTTPHeaderField: "Range")
-        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         let delegateQueue = OperationQueue()
         delegateQueue.underlyingQueue = queue
         delegateQueue.maxConcurrentOperationCount = 1
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
-        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
-        self.session = session
-        task = session.dataTask(with: request)
-        task?.resume()
+        session = URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
+        requestRemaining()
+    }
+
+    private func requestRemaining() {
+        var request = URLRequest(url: source.url, timeoutInterval: 60)
+        source.headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        let remaining = HTTPByteRange(start: range.start + received, end: range.end)
+        request.setValue(remaining.requestValue, forHTTPHeaderField: "Range")
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        task = session?.dataTask(with: request)
+        if !isPaused { task?.resume() }
+    }
+
+    private func retry() {
+        task = nil
+        guard hasSentHead, retries < Self.maximumRetries else {
+            cancel()
+            return
+        }
+        retries += 1
+        queue.asyncAfter(deadline: .now() + Self.retryDelay) { [weak self] in
+            guard let self, self.onFinish != nil else { return }
+            self.requestRemaining()
+        }
     }
 
     private func respond(_ status: String, _ headers: [String: String] = ["Content-Length": "0"], body: Data = Data()) {
@@ -204,25 +219,35 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
         didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard code == 206 || (code == 200 && range.start == 0 && range.end == source.total - 1) else {
+        guard dataTask === task else {
             completionHandler(.cancel)
-            respond("502 Bad Gateway")
             return
         }
-        send(head(status, mediaHeaders))
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let isWhole = received == 0 && range.start == 0 && range.end == source.total - 1
+        guard code == 206 || (code == 200 && isWhole) else {
+            completionHandler(.cancel)
+            hasSentHead ? retry() : respond("502 Bad Gateway")
+            return
+        }
+        if !hasSentHead {
+            hasSentHead = true
+            send(head(status, mediaHeaders))
+        }
         completionHandler(.allow)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard dataTask === task else { return }
+        received += Int64(data.count)
+        retries = 0
         send(data)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard onFinish != nil else { return }
-        if let error = error as NSError?, error.code == NSURLErrorCancelled { return }
-        if error != nil {
-            cancel()
+        guard onFinish != nil, task === self.task else { return }
+        guard received >= range.length else {
+            retry()
             return
         }
         connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in

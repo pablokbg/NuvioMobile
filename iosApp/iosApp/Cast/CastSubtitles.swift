@@ -22,7 +22,14 @@ final class CastSubtitles {
         let completion: ([CastSubtitleCue]) -> Void
     }
 
+    private struct BatchWaiter {
+        let startMs: Int64
+        let deadline: DispatchTime
+        let completion: (CastSubtitleBatch) -> Void
+    }
+
     private static let longestCueMs: Int64 = 15_000
+    private static let shortestBatchMs: Int64 = 180_000
 
     let language: String
     private let choice: CastSubtitleChoice
@@ -31,6 +38,7 @@ final class CastSubtitles {
     private var cues: [CastSubtitleCue] = []
     private var pending: [Int64]?
     private var waiters: [Waiter] = []
+    private var batchWaiters: [BatchWaiter] = []
     private var isFinished = false
     private var task: Task<Void, Never>?
 
@@ -71,7 +79,19 @@ final class CastSubtitles {
             let waiting = waiters
             waiters.removeAll()
             waiting.forEach { $0.completion([]) }
+            answerBatches()
         }
+    }
+
+    var hasFinished: Bool { queue.sync { isFinished } }
+
+    func batch(around startMs: Int64, patience: TimeInterval, _ completion: @escaping (CastSubtitleBatch) -> Void) {
+        let deadline = DispatchTime.now() + patience
+        queue.async { [self] in
+            batchWaiters.append(BatchWaiter(startMs: startMs, deadline: deadline, completion: completion))
+            answerBatches()
+        }
+        queue.asyncAfter(deadline: deadline) { [weak self] in self?.answerBatches() }
     }
 
     func all(_ completion: @escaping ([CastSubtitleCue]) -> Void) {
@@ -107,7 +127,23 @@ final class CastSubtitles {
         }
     }
 
+    private func answerBatches() {
+        guard !batchWaiters.isEmpty else { return }
+        let sorted = cues.sorted { $0.startMs < $1.startMs }
+        batchWaiters.removeAll { waiter in
+            var covered = CastSubtitleBatch.everything
+            if !isFinished {
+                guard let pending, DispatchTime.now() >= waiter.deadline else { return false }
+                covered = CastSubtitleBatch.covered(pending: pending, around: waiter.startMs)
+                guard covered.upperBound - waiter.startMs >= Self.shortestBatchMs else { return false }
+            }
+            waiter.completion(CastSubtitleBatch(cues: sorted, covered: covered))
+            return true
+        }
+    }
+
     private func answer() {
+        answerBatches()
         let ready = waiters.filter(isReady)
         guard !ready.isEmpty else { return }
         waiters.removeAll(where: isReady)

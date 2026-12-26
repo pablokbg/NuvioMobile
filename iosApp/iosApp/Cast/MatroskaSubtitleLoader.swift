@@ -4,7 +4,9 @@ final class MatroskaSubtitleLoader {
     private static let headerSizes = [1_048_576, 8_388_608]
     private static let largestCues: Int64 = 16_777_216
     private static let blockBytes: Int64 = 2_048
-    private static let connections = 8
+    private static let openingConnections = 16
+    private static let steadyConnections = 8
+    private static let openingTime: TimeInterval = 10
     private static let leadMs: Int64 = 30_000
 
     private var headers: [String: String]
@@ -16,7 +18,7 @@ final class MatroskaSubtitleLoader {
         self.headers = headers
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
-        configuration.httpMaximumConnectionsPerHost = Self.connections
+        configuration.httpMaximumConnectionsPerHost = Self.openingConnections
         configuration.timeoutIntervalForRequest = 15
         session = URLSession(configuration: configuration)
     }
@@ -36,9 +38,15 @@ final class MatroskaSubtitleLoader {
         let first = points.firstIndex { $0.startMs >= startMs - Self.leadMs } ?? 0
         let ordered = Array(points[first...] + points[..<first])
         await withTaskGroup(of: Void.self) { group in
-            for (index, point) in ordered.enumerated() {
-                if index >= Self.connections { await group.next() }
+            let opening = Date(timeIntervalSinceNow: Self.openingTime)
+            var active = 0
+            for point in ordered {
+                while active >= (Date() < opening ? Self.openingConnections : Self.steadyConnections) {
+                    await group.next()
+                    active -= 1
+                }
                 if Task.isCancelled { break }
+                active += 1
                 group.addTask { [self] in
                     onCue(await cue(point, track, header.timescale), point.startMs)
                 }

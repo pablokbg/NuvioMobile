@@ -7,8 +7,7 @@ final class CastMediaServer {
 
     private let queue = DispatchQueue(label: "com.nuvio.cast.media-server")
     private let source: CastMediaSource
-    private let subtitles: CastSubtitles?
-    private let subtitleStyle: CastSubtitleStyle
+    private let subtitles: CastSubtitleDelivery?
     private let allowedHost: String
     private let localAddress: String
     private let path: String
@@ -19,13 +18,13 @@ final class CastMediaServer {
         source: CastMediaSource,
         subtitles: CastSubtitles? = nil,
         subtitleStyle: CastSubtitleStyle = .standard,
+        startMs: Int64 = 0,
         allowedHost: String,
         localAddress: String
     ) {
         guard let token = Self.randomToken() else { return nil }
         self.source = source
-        self.subtitles = subtitles
-        self.subtitleStyle = subtitleStyle
+        self.subtitles = subtitles.map { CastSubtitleDelivery($0, style: subtitleStyle, startMs: startMs) }
         self.allowedHost = allowedHost
         self.localAddress = localAddress
         path = "/\(token)/video.\(source.pathExtension)"
@@ -65,6 +64,8 @@ final class CastMediaServer {
         }
     }
 
+    func isMissingSubtitles(at positionMs: Int64) -> Bool { subtitles?.isMissingCues(at: positionMs) ?? false }
+
     func stop(keepsSubtitles: Bool = false) {
         if !keepsSubtitles { subtitles?.cancel() }
         queue.async { [self] in
@@ -84,7 +85,6 @@ final class CastMediaServer {
             connection: connection,
             source: source,
             subtitles: subtitles,
-            subtitleStyle: subtitleStyle,
             path: path,
             queue: queue
         )

@@ -70,6 +70,19 @@ final class CastMediaServerTests: XCTestCase {
         } catch {}
     }
 
+    func testResumesWhenTheSourceDrops() async throws {
+        let origin = try await OriginServer(media: media, dropsAfter: 120_000)
+        defer { origin.stop() }
+        let probed = await probe(origin.url, headers: ["X-Test": "yes"])
+        let source = try XCTUnwrap(probed)
+        let server = try XCTUnwrap(CastMediaServer(source: source, allowedHost: "127.0.0.1", localAddress: "127.0.0.1"))
+        defer { server.stop() }
+        let started = await withCheckedContinuation { continuation in server.start { continuation.resume(returning: $0) } }
+        let (data, response) = try await fetch(try XCTUnwrap(started.flatMap(URL.init)))
+        XCTAssertEqual(response.statusCode, 200)
+        XCTAssertEqual(data, media)
+    }
+
     func testRejectsOtherDevices() async throws {
         let origin = try await OriginServer(media: media)
         defer { origin.stop() }
@@ -114,7 +127,7 @@ private final class OriginServer {
     let url: URL
     private let listener: NWListener
 
-    init(media: Data) async throws {
+    init(media: Data, dropsAfter limit: Int = .max) async throws {
         let listener = try NWListener(using: .tcp, on: .any)
         self.listener = listener
         listener.newConnectionHandler = { connection in
@@ -130,7 +143,7 @@ private final class OriginServer {
                 let head = "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Length: \(value.length)\r\n" +
                     "Content-Range: bytes \(value.start)-\(value.end)/\(media.count)\r\nConnection: close\r\n\r\n"
                 let body = media[Int(value.start)...Int(value.end)]
-                connection.send(content: Data(head.utf8) + body, isComplete: true, completion: .contentProcessed { _ in })
+                connection.send(content: Data(head.utf8) + body.prefix(limit), isComplete: true, completion: .contentProcessed { _ in })
             }
         }
         let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
