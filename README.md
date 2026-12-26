@@ -22,7 +22,7 @@
 - Cambio automático a una fuente de 1080p o inferior cuando el receptor de Google Cast rechaza la original.
 - Reanudación desde la última posición de reproducción.
 - Control desde la aplicación y desde los controles multimedia del sistema.
-- Envío en segundo plano y con el dispositivo bloqueado.
+- Envío en segundo plano y con el dispositivo bloqueado, con controles en la pantalla de bloqueo aunque se cierre el reproductor.
 - Notificación de errores de conexión, formato y reproducción.
 
 ## Compatibilidad
