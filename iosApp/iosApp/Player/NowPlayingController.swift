@@ -2,12 +2,23 @@ import Foundation
 import UIKit
 import MediaPlayer
 
+protocol NowPlayingOwner: AnyObject {
+    var isSystemPlaying: Bool { get }
+    func requestSystemPlaying(_ playing: Bool)
+    func requestSystemSeekTo(_ positionMs: Int64)
+    func requestSystemSeekBy(_ offsetMs: Int64, exact: Bool)
+}
+
+struct NowPlayingMetadata: Equatable {
+    var title: String?
+    var subtitle: String?
+    var artworkUrl: String?
+}
+
 final class PlayerNowPlayingController {
-    private struct Metadata {
-        var title: String?
-        var subtitle: String?
-        var artworkUrl: String?
-    }
+    static let currentDidChange = Notification.Name("PlayerNowPlayingController.currentDidChange")
+    private(set) static var current: ObjectIdentifier?
+    private(set) static var latestMetadata: NowPlayingMetadata?
 
     private struct PlaybackState {
         var isPlaying: Bool = false
@@ -22,8 +33,9 @@ final class PlayerNowPlayingController {
         let token: Any
     }
 
-    private weak var owner: MPVPlayerViewController?
-    private var metadata = Metadata()
+    private weak var owner: NowPlayingOwner?
+    private var isInvalidated = false
+    private var metadata = NowPlayingMetadata()
     private var playbackState = PlaybackState()
     private var publishedPlaybackState = PlaybackState()
     private var currentArtworkImage: UIImage?
@@ -32,8 +44,12 @@ final class PlayerNowPlayingController {
     private var remoteTargets: [RemoteCommandTarget] = []
     private let artworkCache = NSCache<NSString, UIImage>()
 
-    init(owner: MPVPlayerViewController) {
+    var isCurrent: Bool { Self.current == ObjectIdentifier(self) }
+
+    init(owner: NowPlayingOwner) {
         self.owner = owner
+        Self.current = ObjectIdentifier(self)
+        NotificationCenter.default.post(name: Self.currentDidChange, object: nil)
         configureRemoteCommands()
     }
 
@@ -49,6 +65,11 @@ final class PlayerNowPlayingController {
         let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedSubtitle = subtitle?.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedArtworkUrl = artworkUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
+        Self.latestMetadata = NowPlayingMetadata(
+            title: normalizedTitle,
+            subtitle: normalizedSubtitle,
+            artworkUrl: normalizedArtworkUrl
+        )
 
         if metadata.title == normalizedTitle,
            metadata.subtitle == normalizedSubtitle,
@@ -133,22 +154,32 @@ final class PlayerNowPlayingController {
         artworkTask = nil
         currentArtworkImage = nil
         currentArtworkURL = nil
-        metadata = Metadata()
+        metadata = NowPlayingMetadata()
         playbackState = PlaybackState()
         publishedPlaybackState = PlaybackState()
-        DispatchQueue.main.async {
+        let identifier = ObjectIdentifier(self)
+        let clearInfo = {
+            guard Self.current == nil || Self.current == identifier else { return }
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             MPNowPlayingInfoCenter.default().playbackState = .stopped
         }
+        if Thread.isMainThread { clearInfo() } else { DispatchQueue.main.async(execute: clearInfo) }
     }
 
     func invalidate() {
+        guard !isInvalidated else { return }
+        isInvalidated = true
+        let wasCurrent = isCurrent
+        if wasCurrent { Self.current = nil }
         clear()
         removeRemoteCommandTargets()
+        guard wasCurrent else { return }
+        disableRemoteCommands()
+        NotificationCenter.default.post(name: Self.currentDidChange, object: nil)
     }
 
     private func applyNowPlayingInfo() {
-        guard let title = metadata.title, !title.isEmpty else { return }
+        guard !isInvalidated, let title = metadata.title, !title.isEmpty else { return }
 
         let buildInfo = {
             var info: [String: Any] = [:]
@@ -270,7 +301,9 @@ final class PlayerNowPlayingController {
             target.command.removeTarget(target.token)
         }
         remoteTargets.removeAll(keepingCapacity: false)
+    }
 
+    private func disableRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.isEnabled = false
         center.pauseCommand.isEnabled = false

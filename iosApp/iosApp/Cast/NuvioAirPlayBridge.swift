@@ -9,7 +9,7 @@ enum NuvioAirPlayRegistration {
 }
 
 final class NuvioAirPlayBridgeCreatorImpl: NSObject, NuvioCastBridgeCreator {
-    func createBridge() -> any NuvioCastBridge { NuvioAirPlayBridgeImpl() }
+    func createBridge() -> any NuvioCastBridge { CastNowPlayingBridge(wrapping: NuvioAirPlayBridgeImpl()) }
 }
 
 final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {

@@ -285,7 +285,7 @@ private struct PendingLoadRequest {
 
 // MARK: - MPV Player View Controller
 
-final class MPVPlayerViewController: UIViewController {
+final class MPVPlayerViewController: UIViewController, NowPlayingOwner {
 
     private static let defaultAudioOutput = "audiounit"
 

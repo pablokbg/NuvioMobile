@@ -23,7 +23,7 @@ enum NuvioCastRegistration {
 
 final class NuvioCastBridgeCreatorImpl: NSObject, NuvioCastBridgeCreator {
     func createBridge() -> any NuvioCastBridge {
-        return NuvioCastBridgeImpl()
+        return CastNowPlayingBridge(wrapping: NuvioCastBridgeImpl())
     }
 }
 

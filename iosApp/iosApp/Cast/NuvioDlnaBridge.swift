@@ -10,7 +10,7 @@ enum NuvioDlnaRegistration {
 
 final class NuvioDlnaBridgeCreatorImpl: NSObject, NuvioCastBridgeCreator {
     func createBridge() -> any NuvioCastBridge {
-        return NuvioDlnaBridgeImpl()
+        return CastNowPlayingBridge(wrapping: NuvioDlnaBridgeImpl())
     }
 }
 
