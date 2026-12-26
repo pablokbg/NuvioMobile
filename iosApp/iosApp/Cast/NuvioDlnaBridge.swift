@@ -18,6 +18,7 @@ private struct DlnaRenderer {
     let udn: String
     let name: String
     let controlURL: URL
+    let descriptionUrl: String
 }
 
 final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
@@ -36,6 +37,12 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var isWatching = false
     private var lastSeen: [String: TimeInterval] = [:]
     private static let expiry: TimeInterval = 20
+    private static let sweepBatch = 64
+    private var sweep: [String] = []
+    private let portProbe = DlnaPortProbe()
+    private var probedAt: [String: TimeInterval] = [:]
+    private static let probeInterval: TimeInterval = 15
+    private static let gateway = "InternetGatewayDevice"
 
     private var group: NWConnectionGroup?
     private var renderers: [DlnaRenderer] = []
@@ -56,10 +63,11 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var pendingSeek: (positionMs: Int64, attempts: Int)?
     private var isSeeking = false
 
-    private let ssdpHost = "239.255.255.250"
+    private let ssdpHost = SsdpSearcher.group
     private let ssdpPort: UInt16 = 1900
     private let avTransport = "urn:schemas-upnp-org:service:AVTransport:1"
     private let mediaRenderer = "urn:schemas-upnp-org:device:MediaRenderer:1"
+    private let rootDevice = "upnp:rootdevice"
     private let dlnaPrefix = "dlna::"
 
     func setListener(listener: CastBridgeListener?) {
@@ -148,7 +156,33 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private func searchTick() {
         defer { searchTicks += 1 }
         if searchTicks < 8 || searchTicks.isMultiple(of: isPicking ? 2 : 16) { sendMSearch() }
+        sweepNeighbours()
         removeExpired()
+    }
+
+    private func sweepNeighbours() {
+        let interval = isPicking ? 16 : 120
+        if searchTicks == 0 || searchTicks == 6 || searchTicks.isMultiple(of: interval) {
+            let isNeeded = renderers.isEmpty || searcher.isMulticastBlocked
+            sweep = isNeeded ? CastLocalNetwork.wifi()?.neighbours ?? [] : []
+        }
+        for host in sweep.prefix(Self.sweepBatch) {
+            searcher.search(target: mediaRenderer, host: host, port: ssdpPort)
+            searcher.search(target: rootDevice, host: host, port: ssdpPort)
+        }
+        sweep.removeFirst(min(Self.sweepBatch, sweep.count))
+        guard searchTicks.isMultiple(of: 16) else { return }
+        renderers.forEach { fetchRenderer($0.descriptionUrl) }
+    }
+
+    private func probe(_ host: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard searcher.isMulticastBlocked, !renderers.contains(where: { $0.controlURL.host == host }),
+              now - (probedAt[host] ?? -Self.probeInterval) >= Self.probeInterval else { return }
+        probedAt[host] = now
+        portProbe.openPorts(host: host) { [weak self] ports in
+            self?.queue.async { ports.forEach { self?.fetchRenderer("http://\(host):\($0)/", canProbe: false) } }
+        }
     }
 
     private func removeExpired() {
@@ -170,21 +204,24 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         fetchRenderer(location)
     }
 
-    private func fetchRenderer(_ descriptionUrl: String) {
+    private func fetchRenderer(_ descriptionUrl: String, canProbe: Bool = true) {
         guard let url = URL(string: descriptionUrl), pendingDescriptions.insert(descriptionUrl).inserted else { return }
         descriptionSession.dataTask(with: url) { [weak self] data, _, _ in
             guard let self else { return }
             self.queue.async {
                 self.pendingDescriptions.remove(descriptionUrl)
-                guard let data, let xml = String(data: data, encoding: .utf8) else { return }
+                let xml = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                guard let controlPath = self.findAvTransportControlUrl(xml) else {
+                    if canProbe, let host = url.host, !xml.contains(Self.gateway) { self.probe(host) }
+                    return
+                }
                 let udn = (self.extractTag(xml, "UDN")?.trimmingCharacters(in: .whitespacesAndNewlines))
                     .flatMap { $0.isEmpty ? nil : $0 } ?? descriptionUrl
-                guard let controlPath = self.findAvTransportControlUrl(xml) else { return }
                 guard let controlURL = self.resolveURL(descriptionUrl, xml, controlPath) else { return }
                 let name = (self.extractTag(xml, "friendlyName")?.trimmingCharacters(in: .whitespacesAndNewlines))
                     .flatMap { $0.isEmpty ? nil : $0 } ?? "DLNA renderer"
                 self.lastSeen[udn] = ProcessInfo.processInfo.systemUptime
-                let renderer = DlnaRenderer(udn: udn, name: name, controlURL: controlURL)
+                let renderer = DlnaRenderer(udn: udn, name: name, controlURL: controlURL, descriptionUrl: descriptionUrl)
                 if let index = self.renderers.firstIndex(where: { $0.udn == udn }) {
                     if self.renderers[index].controlURL == controlURL { return }
                     self.renderers[index] = renderer

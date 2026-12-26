@@ -2,11 +2,13 @@ import Darwin
 import Foundation
 
 final class SsdpSearcher {
+    static let group = "239.255.255.250"
+
     private let queue: DispatchQueue
     private let onResponse: (String) -> Void
     private var descriptor: Int32 = -1
     private var source: DispatchSourceRead?
-    private var hasLoggedFailure = false
+    private(set) var isMulticastBlocked = false
 
     init(queue: DispatchQueue, onResponse: @escaping (String) -> Void) {
         self.queue = queue
@@ -21,17 +23,16 @@ final class SsdpSearcher {
         address.sin_port = port.bigEndian
         address.sin_addr.s_addr = inet_addr(host)
         let message = Array((
-            "M-SEARCH * HTTP/1.1\r\nHOST: \(host):\(port)\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: \(target)\r\n\r\n"
+            "M-SEARCH * HTTP/1.1\r\nHOST: \(Self.group):\(port)\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: \(target)\r\n\r\n"
         ).utf8)
         let sent = withUnsafePointer(to: &address) { pointer in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 sendto(descriptor, message, message.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
-        if sent < 0 {
-            if !hasLoggedFailure { NSLog("NuvioCastDlna: search blocked (%d)", errno) }
-            hasLoggedFailure = true
-        }
+        guard host == Self.group else { return }
+        if sent < 0, !isMulticastBlocked { NSLog("NuvioCastDlna: search blocked (%d)", errno) }
+        isMulticastBlocked = sent < 0
     }
 
     func stop() {
