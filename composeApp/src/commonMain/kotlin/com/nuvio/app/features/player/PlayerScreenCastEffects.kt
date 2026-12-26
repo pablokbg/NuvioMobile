@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import com.nuvio.app.features.player.cast.CastConnectionState
+import com.nuvio.app.features.player.cast.CastController
 import com.nuvio.app.features.player.cast.CastFailure
+import com.nuvio.app.features.player.cast.OwnCastFailures
 import com.nuvio.app.features.player.cast.showCastFailure
 import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
@@ -12,6 +14,8 @@ import kotlin.time.TimeSource
 @Composable
 internal fun PlayerScreenRuntime.BindCastEffects() {
     val cast = castController ?: return
+
+    OwnCastFailures()
 
     LaunchedEffect(cast) {
         val attempts = CastSourceAttempts()
@@ -39,7 +43,7 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
                 }
                 if (sourceUrl.isBlank()) return@collect
                 val alreadyOnReceiver = casting && when (sentSourceUrl) {
-                    null -> cast.isPlayingContent(playbackSession.videoId)
+                    null -> cast.isPlayingSource(playbackSession.videoId, sourceUrl)
                     else -> sentSourceUrl == sourceUrl
                 }
                 val isNewSource = sentSourceUrl != sourceUrl
@@ -50,7 +54,7 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
                             url = sourceUrl,
                             streamTitle = activeStreamTitle,
                             headers = activeSourceHeaders,
-                            positionMs = castStartPositionMs,
+                            positionMs = remotePositionMs(cast) ?: castStartPositionMs,
                             audioTrackIndex = selectedCastAudio?.let(audioTracks::indexOf) ?: -1,
                         ),
                     )
@@ -96,6 +100,9 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
             }
     }
 }
+
+private fun PlayerScreenRuntime.remotePositionMs(cast: CastController): Long? =
+    cast.playbackSnapshot.positionMs.takeIf { it > 0L && cast.isPlayingContent(playbackSession.videoId) }
 
 private val PlayerScreenRuntime.castStartPositionMs: Long
     get() = playbackSnapshot.positionMs.takeIf { it > 0L && initialSeekApplied && playbackSnapshotKey == activePlaybackKey }

@@ -57,6 +57,7 @@ data class CastMediaRequest(
     val audioTrackIndex: Int = -1,
     val audioLanguage: String? = null,
     val contentId: String? = null,
+    val sourceKey: String? = null,
 )
 
 /** Snapshot of remote playback on the connected receiver, mirrored back to the local UI. */

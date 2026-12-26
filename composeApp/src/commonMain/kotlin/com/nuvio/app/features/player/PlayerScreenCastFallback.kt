@@ -84,6 +84,7 @@ internal fun PlayerScreenRuntime.castMediaRequest(
     audioTrackIndex = audioTrackIndex,
     audioLanguage = selectedCastAudio?.language ?: preferredAudioLanguageTargets.firstOrNull(),
     contentId = playbackSession.videoId,
+    sourceKey = activeSourceUrl,
 )
 
 internal val PlayerScreenRuntime.selectedCastAudio: AudioTrack?

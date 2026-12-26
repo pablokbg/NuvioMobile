@@ -126,6 +126,7 @@ private class IosCastController(
 ) : CastController {
 
     private var contentId: String? = null
+    private var sourceKey: String? = null
 
     private val failureFlow = MutableSharedFlow<CastFailure>(extraBufferCapacity = 4)
     override val failures: Flow<CastFailure> = failureFlow
@@ -162,6 +163,9 @@ private class IosCastController(
 
     override fun isPlayingContent(contentId: String): Boolean = isCasting && this.contentId == contentId
 
+    override fun isPlayingSource(contentId: String, sourceKey: String): Boolean =
+        isPlayingContent(contentId) && this.sourceKey == sourceKey
+
     override fun watchReceivers(enabled: Boolean) = bridge.watchReceivers(enabled)
 
     override fun startDiscovery() {
@@ -183,6 +187,7 @@ private class IosCastController(
 
     override fun loadMedia(request: CastMediaRequest) {
         contentId = request.contentId
+        sourceKey = request.sourceKey
         playbackSnapshot = CastPlaybackSnapshot(isBuffering = true, positionMs = request.startPositionMs)
         bridge.loadMedia(
             url = request.url,
@@ -281,6 +286,9 @@ private class CombinedIosCastController(
     override val failures: Flow<CastFailure> = backends.map { it.failures }.merge()
 
     override fun isPlayingContent(contentId: String): Boolean = active?.isPlayingContent(contentId) == true
+
+    override fun isPlayingSource(contentId: String, sourceKey: String): Boolean =
+        active?.isPlayingSource(contentId, sourceKey) == true
 
     override val hasReceivers: Boolean
         get() = backends.any { it.hasReceivers }

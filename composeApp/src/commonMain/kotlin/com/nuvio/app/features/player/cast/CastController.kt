@@ -37,6 +37,8 @@ interface CastController {
 
     fun isPlayingContent(contentId: String): Boolean = isCasting
 
+    fun isPlayingSource(contentId: String, sourceKey: String): Boolean = isPlayingContent(contentId)
+
     fun watchReceivers(enabled: Boolean) = Unit
 
     /** Begin scanning for receivers (call when the picker opens). Safe to call repeatedly. */
