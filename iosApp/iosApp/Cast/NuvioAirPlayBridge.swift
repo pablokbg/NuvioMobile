@@ -145,6 +145,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
         self.player = player
         observe(player, item, current)
+        player.play()
         after(Self.readyTimeout, current) { [weak player] bridge in
             if let player, bridge.player === player, !bridge.hasStarted { bridge.fail(.playback) }
         }
