@@ -441,6 +441,26 @@ class OriginalAudioPreferenceTest {
         assertEquals(listOf("https://example.com/spa.srt"), controller.subtitleUris)
     }
 
+    @Test
+    fun explicitSubtitleSurvivesStaleEngineSelection() {
+        val controller = RecordingController(audioTracks())
+        controller.subtitles = listOf(
+            SubtitleTrack(index = 0, id = "1", label = "English", language = "en", isSelected = true),
+            SubtitleTrack(index = 1, id = "2", label = "Castellano", language = "es"),
+        )
+        val runtime = subtitleRuntime(controller)
+        runtime.isUserExplicitSubtitleSelection = true
+        runtime.preferredSubtitleSelectionApplied = true
+        runtime.selectedSubtitleIndex = 1
+
+        runtime.refreshTracks()
+        assertEquals(1, runtime.selectedSubtitleIndex)
+
+        runtime.selectedSubtitleIndex = -1
+        runtime.refreshTracks()
+        assertEquals(-1, runtime.selectedSubtitleIndex)
+    }
+
     private fun subtitleRuntime(controller: RecordingController) = runtime(controller).apply {
         playerSettingsUiState = playerSettingsUiState.copy(
             preferredAudioLanguage = AudioLanguageOption.DEFAULT,

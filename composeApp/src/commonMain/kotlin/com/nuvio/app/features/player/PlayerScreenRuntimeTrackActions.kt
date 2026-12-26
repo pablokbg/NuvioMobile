@@ -169,6 +169,10 @@ internal fun PlayerScreenRuntime.restorePersistedTrackPreferenceIfNeeded(): Bool
     return true
 }
 
+private val PlayerScreenRuntime.hasValidExplicitSubtitleTrack: Boolean
+    get() = isUserExplicitSubtitleSelection &&
+        (selectedSubtitleIndex < 0 || subtitleTracks.any { it.index == selectedSubtitleIndex })
+
 internal fun PlayerScreenRuntime.refreshTracks() {
     val ctrl = playerController ?: return
     val previousAudioIndex = selectedAudioIndex
@@ -177,7 +181,9 @@ internal fun PlayerScreenRuntime.refreshTracks() {
     val selectedAudio = audioTracks.firstOrNull { it.isSelected }
     if (selectedAudio != null) selectedAudioIndex = selectedAudio.index
     val selectedSub = subtitleTracks.firstOrNull { it.isSelected }
-    if (selectedSub != null && !useCustomSubtitles) selectedSubtitleIndex = selectedSub.index
+    if (selectedSub != null && !useCustomSubtitles && !hasValidExplicitSubtitleTrack) {
+        selectedSubtitleIndex = selectedSub.index
+    }
     if (!playbackSnapshot.isLoading) {
         hasScannedTextTracksOnce = true
     }
