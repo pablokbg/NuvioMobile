@@ -40,10 +40,35 @@ internal suspend fun PlayerScreenRuntime.awaitCastSubtitleSelection() {
     withTimeoutOrNull(SELECTION_TIMEOUT_MS) { snapshotFlow { isSubtitleSelectionSettled }.first { it } }
 }
 
+private fun PlayerScreenRuntime.adoptReceiverSubtitles(subtitles: CastSubtitles?) {
+    val controller = playerController ?: return
+    val addon = subtitles?.url?.let { url -> addonSubtitles.firstOrNull { it.url == url } }
+    val track = subtitles?.takeIf { it.url == null }?.let { subtitleTracks.getOrNull(it.trackIndex) }
+    if (subtitles != null && addon == null && track == null) return
+    val trackIndex = track?.index ?: -1
+    when {
+        addon != null -> controller.setSubtitleUri(addon.url)
+        useCustomSubtitles -> controller.clearExternalSubtitleAndSelect(trackIndex)
+        else -> controller.selectSubtitleTrack(trackIndex)
+    }
+    selectedAddonSubtitleId = addon?.selectionKey
+    selectedSubtitleIndex = trackIndex
+    useCustomSubtitles = addon != null
+    preferredSubtitleSelectionApplied = true
+    isUserExplicitSubtitleSelection = true
+}
+
 internal suspend fun PlayerScreenRuntime.followCastSubtitleChanges(cast: CastController) {
+    var isJoining = cast.isPlayingSource(playbackSession.videoId, activeSourceUrl)
+    if (isJoining) {
+        snapshotFlow { isSubtitleSelectionSettled }.first { it }
+        cast.currentRequest?.let { adoptReceiverSubtitles(it.subtitles) }
+    }
+    val joinedSelection = selectedCastSubtitles
     snapshotFlow { selectedCastSubtitles.takeIf { isSubtitleSelectionSettled } to isSubtitleSelectionSettled }
         .collectLatest { (selection, isSettled) ->
-            if (!isSettled) return@collectLatest
+            if (!isSettled || (isJoining && selection == joinedSelection)) return@collectLatest
+            isJoining = false
             delay(CHANGE_DEBOUNCE_MS)
             val request = cast.currentRequest ?: return@collectLatest
             if (!cast.isPlayingSource(playbackSession.videoId, activeSourceUrl) || request.subtitles == selection) {

@@ -43,6 +43,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var isWatching = false
     private var lastSeen: [String: TimeInterval] = [:]
     private static let expiry: TimeInterval = 20
+    private static let busyError = "701"
     private static let sweepBatch = 64
     private var sweep: [String] = []
     private let portProbe = DlnaPortProbe()
@@ -502,6 +503,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         _ inner: String,
         _ timeout: TimeInterval,
         _ current: Int,
+        retries: Int = 5,
         onAccepted: @escaping () -> Void
     ) {
         soap(renderer.controlURL, action, inner, timeout: timeout) { [weak self] response in
@@ -513,6 +515,16 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     return
                 }
                 NSLog("NuvioCastDlna: %@ rejected (%@)", action, errorCode ?? "no response")
+                if errorCode == Self.busyError, retries > 0 {
+                    if action == "SetAVTransportURI" {
+                        self.soap(renderer.controlURL, "Stop", "<InstanceID>0</InstanceID>") { _ in }
+                    }
+                    self.queue.asyncAfter(deadline: .now() + 2) {
+                        guard self.loadId == current else { return }
+                        self.request(renderer, action, inner, timeout, current, retries: retries - 1, onAccepted: onAccepted)
+                    }
+                    return
+                }
                 self.fail(response == nil ? .connection : .playback)
             }
         }
