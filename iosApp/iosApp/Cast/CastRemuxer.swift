@@ -253,19 +253,13 @@ final class CastRemuxer {
         _ choice: CastAudioChoice
     ) -> UnsafeMutablePointer<AVStream>? {
         if streams.indices.contains(choice.index) { return streams[choice.index] }
-        if let wanted = language(choice.language),
-           let match = streams.first(where: { language(metadata($0, "language")) == wanted }) { return match }
+        if let wanted = CastLanguage.normalized(choice.language),
+           let match = streams.first(where: { CastLanguage.normalized(metadata($0, "language")) == wanted }) { return match }
         return streams.first { $0.pointee.disposition & AV_DISPOSITION_DEFAULT != 0 } ?? streams.first
     }
 
     private static func metadata(_ stream: UnsafeMutablePointer<AVStream>, _ key: String) -> String? {
         av_dict_get(stream.pointee.metadata, key, nil, 0).map { String(cString: $0.pointee.value) }
-    }
-
-    private static func language(_ value: String?) -> String? {
-        guard let code = value?.lowercased().split(whereSeparator: { "-_".contains($0) }).first,
-              !["und", "mul", "zxx", "mis"].contains(code) else { return nil }
-        return Locale.LanguageCode(String(code)).identifier(.alpha2) ?? String(code)
     }
 
     private static func openInput(
