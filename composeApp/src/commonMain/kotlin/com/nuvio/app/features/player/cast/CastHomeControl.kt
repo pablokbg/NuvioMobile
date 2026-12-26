@@ -1,8 +1,5 @@
 package com.nuvio.app.features.player.cast
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -35,10 +32,6 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.player_action_cast
 import org.jetbrains.compose.resources.stringResource
 
-internal object CastHomePlacement {
-    var isHomeAtTop by mutableStateOf(true)
-}
-
 @Composable
 internal fun CastHomeControl(modifier: Modifier = Modifier) {
     val controller = rememberSharedCastController() ?: return
@@ -53,16 +46,13 @@ internal fun CastHomeControl(modifier: Modifier = Modifier) {
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        AnimatedVisibility(
-            visible = connected || (controller.hasReceivers && CastHomePlacement.isHomeAtTop),
+        CastButton(
+            connected = connected,
+            onClick = { showPicker = true },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = nuvioStatusBarTopPadding() + 4.dp, end = 12.dp),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            CastButton(connected = connected, onClick = { showPicker = true })
-        }
+        )
 
         if (showPicker) {
             CastDevicePicker(controller = controller, onDismiss = { showPicker = false })
@@ -71,10 +61,10 @@ internal fun CastHomeControl(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CastButton(connected: Boolean, onClick: () -> Unit) {
+private fun CastButton(connected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val icon = if (connected) Icons.Rounded.CastConnected else Icons.Rounded.Cast
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(48.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },

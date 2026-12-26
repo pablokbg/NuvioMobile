@@ -23,7 +23,6 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
 
     private weak var listenerRef: CastBridgeListener?
     private let routePicker = AirPlayRoutePicker()
-    private lazy var receivers = AirPlayReceiverBrowser { [weak self] in self?.notifyChanged() }
     private var phase = Phase.idle
     private var routeObserver: NSObjectProtocol?
     private var routeName = ""
@@ -43,8 +42,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
 
     func setListener(listener: CastBridgeListener?) { listenerRef = listener }
 
-    func watchReceivers(enabled: Bool) { enabled ? receivers.start() : receivers.stop() }
-    func hasReceivers() -> Bool { receivers.hasReceivers }
+    func watchReceivers(enabled: Bool) {}
     func startDiscovery() {}
     func stopDiscovery() {}
     func getDeviceCount() -> Int32 { 1 }

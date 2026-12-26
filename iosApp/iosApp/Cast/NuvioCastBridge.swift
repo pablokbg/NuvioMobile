@@ -85,7 +85,6 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     func watchReceivers(enabled: Bool) {}
-    func hasReceivers() -> Bool { discoveryManager.deviceCount > 0 }
 
     func getDeviceCount() -> Int32 { Int32(discoveryManager.deviceCount) }
     func getDeviceId(at: Int32) -> String { device(at)?.deviceID ?? "" }

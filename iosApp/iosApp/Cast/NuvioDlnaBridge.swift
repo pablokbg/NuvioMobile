@@ -104,8 +104,6 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         }
     }
 
-    func hasReceivers() -> Bool { queue.sync { !renderers.isEmpty } }
-
     private func stopSsdpIfUnused() {
         if !isPicking, !isWatching { stopSsdp() }
     }

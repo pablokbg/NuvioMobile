@@ -31,7 +31,6 @@ interface NuvioCastBridge {
     fun getDeviceModel(at: Int): String
 
     fun watchReceivers(enabled: Boolean)
-    fun hasReceivers(): Boolean
 
     fun connect(deviceId: String)
     fun disconnect()
@@ -143,9 +142,6 @@ private class IosCastController(
     override var isCasting by mutableStateOf(false)
         private set
 
-    override var hasReceivers by mutableStateOf(false)
-        private set
-
     override var playbackSnapshot by mutableStateOf(CastPlaybackSnapshot())
         private set
 
@@ -210,7 +206,6 @@ private class IosCastController(
         connectionState = mapState(bridge.getConnectionState())
         connectedDeviceName = bridge.getConnectedDeviceName().ifBlank { null }
         isCasting = bridge.isCasting()
-        hasReceivers = bridge.hasReceivers()
         playbackSnapshot = CastPlaybackSnapshot(
             isPlaying = bridge.getIsPlaying(),
             isBuffering = bridge.getIsBuffering(),
@@ -289,9 +284,6 @@ private class CombinedIosCastController(
 
     override fun isPlayingSource(contentId: String, sourceKey: String): Boolean =
         active?.isPlayingSource(contentId, sourceKey) == true
-
-    override val hasReceivers: Boolean
-        get() = backends.any { it.hasReceivers }
 
     override fun watchReceivers(enabled: Boolean) = backends.forEach { it.watchReceivers(enabled) }
 
