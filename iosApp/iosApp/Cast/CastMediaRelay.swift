@@ -9,6 +9,7 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     private let connection: NWConnection
     private let source: CastMediaSource
     private let subtitles: CastSubtitles?
+    private let subtitleStyle: CastSubtitleStyle
     private let path: String
     private let queue: DispatchQueue
     private var session: URLSession?
@@ -25,12 +26,14 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
         connection: NWConnection,
         source: CastMediaSource,
         subtitles: CastSubtitles?,
+        subtitleStyle: CastSubtitleStyle,
         path: String,
         queue: DispatchQueue
     ) {
         self.connection = connection
         self.source = source
         self.subtitles = subtitles
+        self.subtitleStyle = subtitleStyle
         self.path = path
         self.queue = queue
     }
@@ -81,8 +84,10 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     private func handle(_ header: String) {
         let lines = header.components(separatedBy: "\r\n")
         let request = lines[0].split(separator: " ")
-        if let subtitles, request.count == 3, request[1] == CastMediaServer.subtitlesAddress(forVideo: path) {
-            deliver(subtitles, includesBody: request[0] == "GET")
+        if let subtitles, request.count == 3, let format = ["srt", "ass"].first(where: {
+            request[1] == CastMediaServer.subtitlesAddress(forVideo: path, format: $0)
+        }) {
+            deliver(subtitles, format: format, includesBody: request[0] == "GET")
             return
         }
         guard request.count == 3, request[1] == path else {
@@ -108,7 +113,7 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
         method == "HEAD" ? respond(status, mediaHeaders) : fetch()
     }
 
-    private func deliver(_ subtitles: CastSubtitles, includesBody: Bool) {
+    private func deliver(_ subtitles: CastSubtitles, format: String, includesBody: Bool) {
         isWaitingForSubtitles = true
         subtitles.all { [weak self] cues in
             self?.queue.async {
@@ -117,10 +122,13 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
                     self.respond("404 Not Found")
                     return
                 }
-                let body = Data(CastSubtitleFormat.srt(cues).utf8)
+                let text = format == "ass"
+                    ? AdvancedSubtitleWriter.text(cues, style: self.subtitleStyle)
+                    : CastSubtitleFormat.srt(cues)
+                let body = Data(text.utf8)
                 self.respond(
                     "200 OK",
-                    ["Content-Type": "text/srt; charset=utf-8", "Content-Length": "\(body.count)"],
+                    ["Content-Type": "text/\(format); charset=utf-8", "Content-Length": "\(body.count)"],
                     body: includesBody ? body : Data()
                 )
             }

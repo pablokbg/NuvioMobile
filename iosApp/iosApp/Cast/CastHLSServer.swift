@@ -3,6 +3,7 @@ import Network
 import Security
 
 final class CastHLSServer {
+    static let subtitleSlots = 12
     private static let segmentsAhead = 3
     private static let segmentsKept = 6
     private static let maximumConnections = 16
@@ -13,6 +14,8 @@ final class CastHLSServer {
     private let remuxer: CastRemuxer
     private let subtitles: CastSubtitles?
     private let listsSubtitles: Bool
+    private var subtitleStyles: [CastSubtitleStyle]
+    private var styleChanges = 0
     private let access: CastServerAccess
     private let localAddress: String
     private let token: String
@@ -27,6 +30,7 @@ final class CastHLSServer {
         remuxer: CastRemuxer,
         subtitles: CastSubtitles? = nil,
         listsSubtitles: Bool = false,
+        subtitleStyle: CastSubtitleStyle = .standard,
         access: CastServerAccess,
         localAddress: String
     ) {
@@ -34,6 +38,7 @@ final class CastHLSServer {
         self.remuxer = remuxer
         self.subtitles = subtitles
         self.listsSubtitles = listsSubtitles
+        subtitleStyles = Array(repeating: subtitleStyle, count: Self.subtitleSlots)
         self.access = access
         self.localAddress = localAddress
         self.token = token
@@ -64,6 +69,15 @@ final class CastHLSServer {
             listener.newConnectionHandler = { [weak self] in self?.accept($0) }
             self.listener = listener
             listener.start(queue: queue)
+        }
+    }
+
+    func restyle(_ style: CastSubtitleStyle) -> Int {
+        queue.sync {
+            styleChanges += 1
+            let slot = styleChanges % Self.subtitleSlots
+            subtitleStyles[slot] = style
+            return slot
         }
     }
 
@@ -143,17 +157,26 @@ final class CastHLSServer {
             respond(connection, "200 OK", "application/vnd.apple.mpegurl", Data(remuxer.plan.mediaPlaylist.utf8))
         case "init.mp4":
             respond(connection, "200 OK", "video/mp4", remuxer.initialization)
-        case "subtitles.m3u8" where subtitles != nil:
-            respond(connection, "200 OK", "application/vnd.apple.mpegurl", Data(remuxer.plan.subtitlePlaylist.utf8))
         case "subtitles.vtt" where subtitles != nil:
-            subtitles?.all { [weak self] in self?.respond(connection, $0) }
+            subtitles?.all { [weak self] in self?.respond(connection, $0, .standard) }
+        case let name where name.hasPrefix("subtitles") && name.hasSuffix(".m3u8"):
+            guard subtitles != nil, let slot = slot(name.dropFirst(9).dropLast(5)) else {
+                respond(connection, "404 Not Found")
+                return
+            }
+            respond(connection, "200 OK", "application/vnd.apple.mpegurl", Data(remuxer.plan.subtitlePlaylist(slot: slot).utf8))
         case let name where name.hasSuffix(".vtt"):
-            guard let subtitles, let index = Int(name.dropLast(4)), (0..<remuxer.plan.count).contains(index) else {
+            let parts = name.dropLast(4).split(separator: "-")
+            guard let subtitles, parts.count == 2, let slot = slot(parts[0]),
+                  let index = Int(parts[1]), (0..<remuxer.plan.count).contains(index) else {
                 respond(connection, "404 Not Found")
                 return
             }
             let span = remuxer.plan.milliseconds(of: index)
-            subtitles.overlapping(startMs: span.start, endMs: span.end) { [weak self] in self?.respond(connection, $0) }
+            let style = subtitleStyles[slot]
+            subtitles.overlapping(startMs: span.start, endMs: span.end) { [weak self] in
+                self?.respond(connection, $0, style)
+            }
         default:
             guard name.hasSuffix(".m4s"), let index = Int(name.dropLast(4)), (0..<remuxer.plan.count).contains(index) else {
                 respond(connection, "404 Not Found")
@@ -165,12 +188,17 @@ final class CastHLSServer {
 
     private var masterPlaylist: String {
         guard listsSubtitles, let subtitles else { return remuxer.masterPlaylist }
-        return CastInitialization.addingSubtitles(to: remuxer.masterPlaylist, language: subtitles.language)
+        return CastInitialization.addingSubtitles(to: remuxer.masterPlaylist, language: subtitles.language, slots: Self.subtitleSlots)
     }
 
-    private func respond(_ connection: NWConnection, _ cues: [CastSubtitleCue]) {
+    private func slot(_ value: Substring) -> Int? {
+        Int(value).flatMap { subtitleStyles.indices.contains($0) ? $0 : nil }
+    }
+
+    private func respond(_ connection: NWConnection, _ cues: [CastSubtitleCue], _ style: CastSubtitleStyle) {
         queue.async { [weak self] in
-            self?.respond(connection, "200 OK", "text/vtt; charset=utf-8", Data(CastSubtitleFormat.webVTT(cues).utf8))
+            let text = CastSubtitleFormat.webVTT(cues, style: style)
+            self?.respond(connection, "200 OK", "text/vtt; charset=utf-8", Data(text.utf8))
         }
     }
 

@@ -22,6 +22,7 @@ final class CastReceiverSource {
         audio: CastAudioChoice,
         subtitles: CastSubtitles? = nil,
         listsSubtitles: Bool = false,
+        subtitleStyle: CastSubtitleStyle = .standard,
         access: CastServerAccess?,
         alwaysConverts: Bool = false,
         completion: @escaping (CastReceiverMedia?) -> Void
@@ -61,6 +62,7 @@ final class CastReceiverSource {
                       remuxer: remuxer,
                       subtitles: subtitles,
                       listsSubtitles: listsSubtitles,
+                      subtitleStyle: subtitleStyle,
                       access: access,
                       localAddress: address
                   ) else {
@@ -88,6 +90,8 @@ final class CastReceiverSource {
             }
         }
     }
+
+    func restyle(_ style: CastSubtitleStyle) -> Int? { server?.restyle(style) }
 
     func stop() {
         generation += 1

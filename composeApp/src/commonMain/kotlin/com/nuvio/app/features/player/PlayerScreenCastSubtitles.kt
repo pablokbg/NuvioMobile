@@ -14,13 +14,14 @@ private const val CHANGE_DEBOUNCE_MS = 1_000L
 internal val PlayerScreenRuntime.selectedCastSubtitles: CastSubtitles?
     get() {
         selectedAddonSubtitle?.let {
-            return CastSubtitles(url = it.url, language = it.language, delayMs = subtitleDelayMs)
+            return CastSubtitles(url = it.url, language = it.language, delayMs = subtitleDelayMs, usesAssStyle = isAssSubtitleStyleActive)
         }
         val track = subtitleTracks.firstOrNull { it.index == selectedSubtitleIndex } ?: return null
         return CastSubtitles(
             trackIndex = subtitleTracks.indexOf(track),
             language = track.language,
             delayMs = subtitleDelayMs,
+            usesAssStyle = isAssSubtitleStyleActive,
         )
     }
 

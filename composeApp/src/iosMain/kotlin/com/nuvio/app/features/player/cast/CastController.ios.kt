@@ -5,10 +5,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.toArgb
+import com.nuvio.app.features.player.PlayerSettingsRepository
+import com.nuvio.app.features.player.SubtitleStyleState
 import com.nuvio.app.features.player.sanitizePlaybackHeaders
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 /**
@@ -53,6 +65,15 @@ interface NuvioCastBridge {
         subtitleTrackIndex: Int,
         subtitleLanguage: String,
         subtitleDelayMs: Int,
+    )
+
+    fun setSubtitleStyle(
+        textColor: Int,
+        backgroundColor: Int,
+        outlineColor: Int,
+        fontSizeSp: Int,
+        bold: Boolean,
+        bottomOffset: Int,
     )
 
     fun play()
@@ -128,7 +149,7 @@ private class IosCastController(
     private val bridge: NuvioCastBridge,
 ) : CastController {
 
-    override var currentRequest: CastMediaRequest? = null
+    override var currentRequest by mutableStateOf<CastMediaRequest?>(null)
         private set
 
     private val failureFlow = MutableSharedFlow<CastFailure>(extraBufferCapacity = 4)
@@ -205,6 +226,15 @@ private class IosCastController(
         )
     }
 
+    fun setSubtitleStyle(style: SubtitleStyleState) = bridge.setSubtitleStyle(
+        textColor = style.textColor.toArgb(),
+        backgroundColor = style.backgroundColor.toArgb(),
+        outlineColor = if (style.outlineEnabled) style.outlineColor.toArgb() else 0,
+        fontSizeSp = style.fontSizeSp,
+        bold = style.bold,
+        bottomOffset = style.bottomOffset,
+    )
+
     override fun play() = bridge.play()
     override fun pause() = bridge.pause()
     override fun seekTo(positionMs: Long) = bridge.seekTo(positionMs)
@@ -250,6 +280,7 @@ private class IosCastController(
 /** Device ids are namespaced so the combined controller can route control calls by backend. */
 private const val DLNA_ID_PREFIX = "dlna::"
 private const val AIRPLAY_ID_PREFIX = "airplay::"
+private const val STYLE_DEBOUNCE_MS = 900L
 
 private class CombinedIosCastController(
     private val cast: IosCastController?,
@@ -289,6 +320,24 @@ private class CombinedIosCastController(
         get() = active?.currentRequest
 
     override val failures: Flow<CastFailure> = backends.map { it.failures }.merge()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    init {
+        scope.launch { followSubtitleStyle() }
+    }
+
+    private suspend fun followSubtitleStyle() {
+        combine(
+            PlayerSettingsRepository.uiState,
+            snapshotFlow { currentRequest?.subtitles?.usesAssStyle == true },
+        ) { settings, usesAssStyle -> if (usesAssStyle) settings.assSubtitleStyle else settings.subtitleStyle }
+            .distinctUntilChanged()
+            .collectLatest { style ->
+                if (isCasting) delay(STYLE_DEBOUNCE_MS)
+                backends.forEach { it.setSubtitleStyle(style) }
+            }
+    }
 
     override fun isPlayingContent(contentId: String): Boolean = active?.isPlayingContent(contentId) == true
 

@@ -126,6 +126,24 @@ final class CastNowPlayingBridge: NSObject, NuvioCastBridge, CastBridgeListener,
         )
     }
 
+    func setSubtitleStyle(
+        textColor: Int32,
+        backgroundColor: Int32,
+        outlineColor: Int32,
+        fontSizeSp: Int32,
+        bold: Bool,
+        bottomOffset: Int32
+    ) {
+        bridge.setSubtitleStyle(
+            textColor: textColor,
+            backgroundColor: backgroundColor,
+            outlineColor: outlineColor,
+            fontSizeSp: fontSizeSp,
+            bold: bold,
+            bottomOffset: bottomOffset
+        )
+    }
+
     func startDiscovery() { bridge.startDiscovery() }
     func stopDiscovery() { bridge.stopDiscovery() }
     func getDeviceCount() -> Int32 { bridge.getDeviceCount() }

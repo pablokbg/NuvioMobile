@@ -8,6 +8,7 @@ final class CastMediaServer {
     private let queue = DispatchQueue(label: "com.nuvio.cast.media-server")
     private let source: CastMediaSource
     private let subtitles: CastSubtitles?
+    private let subtitleStyle: CastSubtitleStyle
     private let allowedHost: String
     private let localAddress: String
     private let path: String
@@ -17,20 +18,22 @@ final class CastMediaServer {
     init?(
         source: CastMediaSource,
         subtitles: CastSubtitles? = nil,
+        subtitleStyle: CastSubtitleStyle = .standard,
         allowedHost: String,
         localAddress: String
     ) {
         guard let token = Self.randomToken() else { return nil }
         self.source = source
         self.subtitles = subtitles
+        self.subtitleStyle = subtitleStyle
         self.allowedHost = allowedHost
         self.localAddress = localAddress
         path = "/\(token)/video.\(source.pathExtension)"
     }
 
-    static func subtitlesAddress(forVideo address: String) -> String {
-        guard let dot = address.lastIndex(of: "."), !address[dot...].contains("/") else { return address + ".srt" }
-        return address[..<dot] + ".srt"
+    static func subtitlesAddress(forVideo address: String, format: String = "srt") -> String {
+        guard let dot = address.lastIndex(of: "."), !address[dot...].contains("/") else { return "\(address).\(format)" }
+        return "\(address[..<dot]).\(format)"
     }
 
     func start(completion: @escaping (String?) -> Void) {
@@ -62,8 +65,8 @@ final class CastMediaServer {
         }
     }
 
-    func stop() {
-        subtitles?.cancel()
+    func stop(keepsSubtitles: Bool = false) {
+        if !keepsSubtitles { subtitles?.cancel() }
         queue.async { [self] in
             listener?.cancel()
             listener = nil
@@ -81,6 +84,7 @@ final class CastMediaServer {
             connection: connection,
             source: source,
             subtitles: subtitles,
+            subtitleStyle: subtitleStyle,
             path: path,
             queue: queue
         )

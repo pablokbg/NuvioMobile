@@ -39,6 +39,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private var startPositionMs: Int64 = 0
     private var hasStarted = false
     private var showsSubtitles = false
+    private var subtitleStyle = CastSubtitleStyle.standard
+    private var subtitleSlot = 0
     private var hasBeenExternal = false
     private var attempt = 0
     private var convert: (() -> Void)?
@@ -143,6 +145,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         }
         if choice != nil, isPlaylist { reportMissingSubtitles(current) }
         showsSubtitles = subtitles != nil
+        subtitleSlot = 0
+        let openingStyle = subtitleStyle
         let conversion = { [weak self] in
             guard let self else { return }
             self.convert = nil
@@ -153,6 +157,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
                 audio: CastAudioChoice(index: Int(audioTrackIndex), language: audioLanguage),
                 subtitles: subtitles,
                 listsSubtitles: true,
+                subtitleStyle: openingStyle,
                 access: CastLocalNetwork.wifi().map(CastServerAccess.network),
                 alwaysConverts: true
             ) { [weak self] media in
@@ -167,6 +172,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
                     return
                 }
                 self.open(media.url, headers: [:], title: title, current)
+                if self.subtitleStyle != openingStyle { self.restyleSubtitles() }
             }
         }
         guard let mediaURL, subtitles == nil else {
@@ -334,10 +340,38 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
 
     private func selectSubtitles(_ item: AVPlayerItem) {
         item.asset.loadMediaSelectionGroup(for: .legible) { group, _ in
-            DispatchQueue.main.async { [weak item] in
-                if let group, let option = group.options.first { item?.select(option, in: group) }
+            DispatchQueue.main.async { [weak self, weak item] in
+                guard let self, let item, let group, group.options.indices.contains(self.subtitleSlot) else { return }
+                item.textStyleRules = self.textStyleRules
+                item.select(group.options[self.subtitleSlot], in: group)
             }
         }
+    }
+
+    private var textStyleRules: [AVTextStyleRule]? {
+        guard subtitleStyle != .standard else { return nil }
+        let size = [kCMTextMarkupAttribute_RelativeFontSize as String: subtitleStyle.scale * 100]
+        return AVTextStyleRule(textMarkupAttributes: size).map { [$0] }
+    }
+
+    func setSubtitleStyle(
+        textColor: Int32,
+        backgroundColor: Int32,
+        outlineColor: Int32,
+        fontSizeSp: Int32,
+        bold: Bool,
+        bottomOffset: Int32
+    ) {
+        let style = CastSubtitleStyle(textColor, backgroundColor, outlineColor, fontSizeSp, bold, bottomOffset)
+        guard style != subtitleStyle else { return }
+        subtitleStyle = style
+        restyleSubtitles()
+    }
+
+    private func restyleSubtitles() {
+        guard phase == .casting, showsSubtitles, let slot = source.restyle(subtitleStyle) else { return }
+        subtitleSlot = slot
+        if hasStarted, let item = player?.currentItem { selectSubtitles(item) }
     }
 
     private func reportMissingSubtitles(_ current: Int) {

@@ -68,6 +68,7 @@ data class CastSubtitles(
     val trackIndex: Int = -1,
     val language: String? = null,
     val delayMs: Int = 0,
+    val usesAssStyle: Boolean = false,
 )
 
 /** Snapshot of remote playback on the connected receiver, mirrored back to the local UI. */

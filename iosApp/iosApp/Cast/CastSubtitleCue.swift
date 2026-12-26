@@ -19,8 +19,9 @@ enum CastSubtitleFormat {
         }.joined()
     }
 
-    static func webVTT(_ cues: [CastSubtitleCue]) -> String {
-        "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n" + cues.map { cue in
+    static func webVTT(_ cues: [CastSubtitleCue], style: CastSubtitleStyle = .standard) -> String {
+        let rules = style == .standard ? "" : "STYLE\n::cue { \(style.css) }\n\n"
+        return "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n" + rules + cues.map { cue in
             "\(stamp(cue.startMs, ".")) --> \(stamp(cue.endMs, "."))\n\(escaped(cue.text))\n\n"
         }.joined()
     }

@@ -39,6 +39,8 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private var startTimer: Timer?
     private var lastPositionMs: Int64 = 0
     private var openWithoutSubtitles: ((Int64) -> Void)?
+    private var subtitleStyle = CastSubtitleStyle.standard
+    private var showsSubtitles = false
     private var loadRequestID: GCKRequestID?
     private var seekRequestID: GCKRequestID?
 
@@ -150,6 +152,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         }
 
         bindRemoteClient(client)
+        showsSubtitles = false
         openWithoutSubtitles = nil
         loadRequestID = nil
         seekRequestID = nil
@@ -221,8 +224,9 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
                 customData: nil
             )
             infoBuilder.mediaTracks = [track].compactMap { $0 }
-            infoBuilder.textTrackStyle = GCKMediaTextTrackStyle.createDefault()
+            infoBuilder.textTrackStyle = trackStyle
         }
+        showsSubtitles = media.subtitlesURL != nil
 
         let start = CastStart(positionMs: positionMs, contentType: media.contentType)
         let requestBuilder = GCKMediaLoadRequestDataBuilder()
@@ -235,6 +239,42 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         request.delegate = self
         loadRequestID = request.requestID
         watchStart()
+    }
+
+    func setSubtitleStyle(
+        textColor: Int32,
+        backgroundColor: Int32,
+        outlineColor: Int32,
+        fontSizeSp: Int32,
+        bold: Bool,
+        bottomOffset: Int32
+    ) {
+        let style = CastSubtitleStyle(textColor, backgroundColor, outlineColor, fontSizeSp, bold, bottomOffset)
+        guard style != subtitleStyle else { return }
+        subtitleStyle = style
+        guard showsSubtitles else { return }
+        sessionManager.currentCastSession?.remoteMediaClient?.setTextTrackStyle(trackStyle)
+    }
+
+    private var trackStyle: GCKMediaTextTrackStyle {
+        let result = GCKMediaTextTrackStyle.createDefault()
+        guard subtitleStyle != .standard else { return result }
+        result.fontScale = subtitleStyle.scale
+        result.foregroundColor = Self.color(subtitleStyle.text)
+        result.backgroundColor = Self.color(subtitleStyle.background)
+        result.edgeType = subtitleStyle.outline.isVisible ? .outline : .none
+        result.edgeColor = Self.color(subtitleStyle.outline)
+        result.fontStyle = subtitleStyle.isBold ? .bold : .normal
+        return result
+    }
+
+    private static func color(_ value: CastColor) -> GCKColor {
+        GCKColor(
+            red: CGFloat(value.red) / 255,
+            green: CGFloat(value.green) / 255,
+            blue: CGFloat(value.blue) / 255,
+            alpha: value.alpha
+        )
     }
 
     private func reportMissingSubtitles() {

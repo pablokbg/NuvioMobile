@@ -56,12 +56,16 @@ enum CastInitialization {
         """
     }
 
-    static func addingSubtitles(to playlist: String, language: String) -> String {
+    static func addingSubtitles(to playlist: String, language: String, slots: Int = 1) -> String {
         let name = Locale(identifier: language).localizedString(forLanguageCode: language) ?? language
-        let rendition = "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subtitles\",NAME=\"\(name)\",LANGUAGE=\"\(language)\""
-            + ",DEFAULT=YES,AUTOSELECT=YES,FORCED=NO,URI=\"subtitles.m3u8\"\n"
+        let renditions = (0..<slots).map { slot in
+            let isFirst = slot == 0
+            return "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subtitles\",NAME=\"\(isFirst ? name : "\(name) \(slot + 1)")\""
+                + ",LANGUAGE=\"\(language)\",DEFAULT=\(isFirst ? "YES" : "NO"),AUTOSELECT=\(isFirst ? "YES" : "NO")"
+                + ",FORCED=NO,URI=\"subtitles\(slot).m3u8\"\n"
+        }.joined()
         return playlist.components(separatedBy: "\n").map { line in
-            line.hasPrefix("#EXT-X-STREAM-INF:") ? rendition + line + ",SUBTITLES=\"subtitles\"" : line
+            line.hasPrefix("#EXT-X-STREAM-INF:") ? renditions + line + ",SUBTITLES=\"subtitles\"" : line
         }.joined(separator: "\n")
     }
 

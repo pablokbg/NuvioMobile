@@ -127,6 +127,14 @@ private final class FakeCastBridge: NSObject, NuvioCastBridge {
         startPositionMs: Int64, headersJson: String, audioTrackIndex: Int32, audioLanguage: String,
         subtitleUrl: String, subtitleTrackIndex: Int32, subtitleLanguage: String, subtitleDelayMs: Int32
     ) {}
+    func setSubtitleStyle(
+        textColor: Int32,
+        backgroundColor: Int32,
+        outlineColor: Int32,
+        fontSizeSp: Int32,
+        bold: Bool,
+        bottomOffset: Int32
+    ) {}
     func startDiscovery() {}
     func stopDiscovery() {}
     func getDeviceCount() -> Int32 { 0 }

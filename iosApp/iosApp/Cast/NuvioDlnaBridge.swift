@@ -21,6 +21,12 @@ private struct DlnaRenderer {
     let descriptionUrl: String
 }
 
+private struct DlnaMedia {
+    let source: CastMediaSource
+    let title: String
+    let subtitles: CastSubtitles?
+}
+
 final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
 
     private weak var listenerRef: CastBridgeListener?
@@ -55,6 +61,9 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var pollTimer: DispatchSourceTimer?
     private var searchTimer: DispatchSourceTimer?
     private var server: CastMediaServer?
+    private var media: DlnaMedia?
+    private var subtitleStyle = CastSubtitleStyle.standard
+    private var needsRestyle = false
     private let keepAlive = CastKeepAlive()
     private lazy var searcher = SsdpSearcher(queue: queue) { [weak self] in self?.handleSsdp($0) }
     private var loadId = 0
@@ -333,17 +342,11 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             let current = self.loadId
             self.server?.stop()
             self.server = nil
-            self.stopPolling()
-            self.positionMs = startPositionMs
+            self.media = nil
+            self.needsRestyle = false
             self.durationMs = 0
             self.casting = true
-            self.playing = false
-            self.buffering = true
-            self.hasPlayed = false
-            self.stoppedPolls = 0
-            self.pendingSeek = startPositionMs > 0 ? (startPositionMs, 3) : nil
-            self.isSeeking = false
-            self.notifyChanged()
+            self.beginLoading(at: startPositionMs)
             let subtitles = choice.map {
                 CastSubtitles(
                     $0,
@@ -353,15 +356,73 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     onUnavailable: { [weak self] in self?.reportMissingSubtitles(current) }
                 )
             }
-            self.prepareUrl(url, contentType, headersJson, subtitles, renderer) { [weak self] resolved in
+            self.prepareUrl(url, contentType, headersJson, title, subtitles, renderer) { [weak self] resolved in
                 self?.queue.async {
                     guard let self, self.loadId == current else { return }
                     guard let resolved else {
                         self.fail(.playback)
                         return
                     }
-                    self.open(resolved.url, resolved.contentType, title, subtitles != nil && self.server != nil, renderer, current)
+                    let hasSubtitles = subtitles != nil && self.server != nil
+                    self.open(resolved.url, resolved.contentType, title, hasSubtitles, renderer, current)
                 }
+            }
+        }
+    }
+
+    private func beginLoading(at positionMs: Int64) {
+        stopPolling()
+        self.positionMs = positionMs
+        playing = false
+        buffering = true
+        hasPlayed = false
+        stoppedPolls = 0
+        pendingSeek = positionMs > 0 ? (positionMs, 3) : nil
+        isSeeking = false
+        notifyChanged()
+    }
+
+    func setSubtitleStyle(
+        textColor: Int32,
+        backgroundColor: Int32,
+        outlineColor: Int32,
+        fontSizeSp: Int32,
+        bold: Bool,
+        bottomOffset: Int32
+    ) {
+        let style = CastSubtitleStyle(textColor, backgroundColor, outlineColor, fontSizeSp, bold, bottomOffset)
+        queue.async { [weak self] in
+            guard let self, self.subtitleStyle != style else { return }
+            self.subtitleStyle = style
+            self.needsRestyle = self.casting
+        }
+    }
+
+    private func restyleSubtitles(_ renderer: DlnaRenderer) {
+        guard needsRestyle, playing, pendingSeek == nil else { return }
+        needsRestyle = false
+        guard let media, let subtitles = media.subtitles, let host = renderer.controlURL.host,
+              let address = CastMediaServer.wifiAddress(),
+              let replacement = CastMediaServer(
+                  source: media.source,
+                  subtitles: subtitles,
+                  subtitleStyle: subtitleStyle,
+                  allowedHost: host,
+                  localAddress: address
+              ) else { return }
+        loadId += 1
+        let current = loadId
+        beginLoading(at: positionMs)
+        server?.stop(keepsSubtitles: true)
+        server = replacement
+        replacement.start { [weak self] url in
+            self?.queue.async {
+                guard let self, self.loadId == current else { return }
+                guard let url else {
+                    self.fail(.playback)
+                    return
+                }
+                self.open(url, media.source.contentType, media.title, true, renderer, current)
             }
         }
     }
@@ -370,6 +431,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         _ url: String,
         _ contentType: String,
         _ headersJson: String,
+        _ title: String,
         _ subtitles: CastSubtitles?,
         _ renderer: DlnaRenderer,
         completion: @escaping ((url: String, contentType: String)?) -> Void
@@ -385,17 +447,23 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         }
         let headers = AirPlayMediaSupport.headers(headersJson)
         CastMediaSource.probe(url: target, headers: headers, fallbackType: contentType, session: session) { [weak self] source in
-            guard let self, let source,
-                  let server = CastMediaServer(
-                      source: source,
-                      subtitles: subtitles,
-                      allowedHost: host,
-                      localAddress: address
-                  ) else {
+            guard let self, let source else {
                 completion(nil)
                 return
             }
             self.queue.async {
+                guard let server = CastMediaServer(
+                    source: source,
+                    subtitles: subtitles,
+                    subtitleStyle: self.subtitleStyle,
+                    allowedHost: host,
+                    localAddress: address
+                ) else {
+                    completion(nil)
+                    return
+                }
+                self.needsRestyle = false
+                self.media = DlnaMedia(source: source, title: title, subtitles: subtitles)
                 self.server?.stop()
                 self.server = server
                 self.keepAlive.start()
@@ -416,7 +484,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             url: url,
             title: title,
             contentType: contentType,
-            subtitlesUrl: hasSubtitles ? CastMediaServer.subtitlesAddress(forVideo: url) : nil
+            hasSubtitles: hasSubtitles
         )
         let inner = "<InstanceID>0</InstanceID>" +
             "<CurrentURI>\(xmlEscape(url))</CurrentURI>" +
@@ -490,6 +558,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         }
         server?.stop()
         server = nil
+        media = nil
+        needsRestyle = false
         keepAlive.stop()
         connected = nil
         casting = false
@@ -567,6 +637,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     self.buffering = state.hasSuffix("TRANSITIONING")
                     self.hasPlayed = self.hasPlayed || self.playing
                     self.performPendingSeek(renderer)
+                    self.restyleSubtitles(renderer)
+                    guard self.loadId == current else { return }
                     let isStopped = self.hasPlayed && (state == "STOPPED" || state == "NO_MEDIA_PRESENT")
                     self.stoppedPolls = isStopped ? self.stoppedPolls + (isSecond ? 1 : 0) : 0
                     if self.stoppedPolls >= 3 {
@@ -621,11 +693,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         return unescapeXml(String(xml[group]))
     }
 
-    private func buildDidl(url: String, title: String, contentType: String, subtitlesUrl: String?) -> String {
-        let subtitles = subtitlesUrl.map(xmlEscape).map {
-            "<res protocolInfo=\"http-get:*:text/srt:*\">\($0)</res>" +
-                "<sec:CaptionInfoEx sec:type=\"srt\">\($0)</sec:CaptionInfoEx>"
-        } ?? ""
+    private func buildDidl(url: String, title: String, contentType: String, hasSubtitles: Bool) -> String {
+        let subtitles = hasSubtitles ? subtitleResources(forVideo: url) : ""
         return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" " +
             "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
             "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" " +
@@ -636,6 +705,16 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             "<res protocolInfo=\"http-get:*:\(contentType):\(CastMediaServer.dlnaFeatures)\">\(xmlEscape(url))</res>" +
             subtitles +
             "</item></DIDL-Lite>"
+    }
+
+    private func subtitleResources(forVideo url: String) -> String {
+        let formats = subtitleStyle == .standard ? ["srt"] : ["ass", "srt"]
+        let resources = formats.map { format in
+            let address = xmlEscape(CastMediaServer.subtitlesAddress(forVideo: url, format: format))
+            return "<res protocolInfo=\"http-get:*:text/\(format):*\">\(address)</res>"
+        }.joined()
+        let plain = xmlEscape(CastMediaServer.subtitlesAddress(forVideo: url))
+        return resources + "<sec:CaptionInfoEx sec:type=\"srt\">\(plain)</sec:CaptionInfoEx>"
     }
 
     private func xmlEscape(_ value: String) -> String {
