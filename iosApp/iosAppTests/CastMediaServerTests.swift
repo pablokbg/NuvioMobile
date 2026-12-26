@@ -143,7 +143,9 @@ private final class OriginServer {
                 let head = "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Length: \(value.length)\r\n" +
                     "Content-Range: bytes \(value.start)-\(value.end)/\(media.count)\r\nConnection: close\r\n\r\n"
                 let body = media[Int(value.start)...Int(value.end)]
-                connection.send(content: Data(head.utf8) + body.prefix(limit), isComplete: true, completion: .contentProcessed { _ in })
+                connection.send(content: Data(head.utf8) + body.prefix(limit), isComplete: true, completion: .contentProcessed { _ in
+                    if body.count > limit { connection.cancel() }
+                })
             }
         }
         let port: UInt16 = try await withCheckedThrowingContinuation { continuation in

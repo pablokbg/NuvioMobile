@@ -22,6 +22,7 @@
 		AF37E3C5D752AA2FC14B3DC6 /* AirPlayRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 928425C9C22B5C18F78B7711 /* AirPlayRouteTests.swift */; };
 		C5A1D7E09B3F42688E10AB51 /* CastSubtitleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5A1D7E09B3F42688E10AB52 /* CastSubtitleTests.swift */; };
 		C5A1D7E09B3F42688E10ABA2 /* CastSubtitleStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5A1D7E09B3F42688E10ABA3 /* CastSubtitleStyleTests.swift */; };
+		C5A1D7E09B3F42688E10ABB2 /* DlnaStartTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5A1D7E09B3F42688E10ABB3 /* DlnaStartTests.swift */; };
 		C775C0E7A7F486CE63FEB866 /* SubtitlePlaybackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C2673A436033CC351728D43 /* SubtitlePlaybackTests.swift */; };
 		C775C0E7A7F486CE63FEB867 /* CastMediaServerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C2673A436033CC351728D44 /* CastMediaServerTests.swift */; };
 		E13BB6F776079BECB1C385AE /* styled.ass in Resources */ = {isa = PBXBuildFile; fileRef = 392AF87E6B301A2EF4CDCAC6 /* styled.ass */; };
@@ -88,6 +89,7 @@
 		C03DCA453987565BAD7AB5BA /* video.mp4 */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = video.mp4; sourceTree = "<group>"; };
 		C5A1D7E09B3F42688E10AB52 /* CastSubtitleTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CastSubtitleTests.swift; sourceTree = "<group>"; };
 		C5A1D7E09B3F42688E10ABA3 /* CastSubtitleStyleTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CastSubtitleStyleTests.swift; sourceTree = "<group>"; };
+		C5A1D7E09B3F42688E10ABB3 /* DlnaStartTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DlnaStartTests.swift; sourceTree = "<group>"; };
 		DFF1D05B7D122926706E07A9 /* Pods_iosApp.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_iosApp.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		E27F0F006756F30DE4E82AEC /* captions.srt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = captions.srt; sourceTree = "<group>"; };
 		FB01D50408A152996F06F8B6 /* Pods-SubtitleTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-SubtitleTests.release.xcconfig"; path = "Target Support Files/Pods-SubtitleTests/Pods-SubtitleTests.release.xcconfig"; sourceTree = "<group>"; };
@@ -237,6 +239,7 @@
 				928425C9C22B5C18F78B7711 /* AirPlayRouteTests.swift */,
 				C5A1D7E09B3F42688E10AB52 /* CastSubtitleTests.swift */,
 				C5A1D7E09B3F42688E10ABA3 /* CastSubtitleStyleTests.swift */,
+				C5A1D7E09B3F42688E10ABB3 /* DlnaStartTests.swift */,
 				5C1E0A7743D24B1F9A6E2D02 /* CastHLSTests.swift */,
 				5C1E0A7743D24B1F9A6E2D22 /* CastLocalNetworkTests.swift */,
 			);
@@ -500,6 +503,7 @@
 				AF37E3C5D752AA2FC14B3DC6 /* AirPlayRouteTests.swift in Sources */,
 				C5A1D7E09B3F42688E10AB51 /* CastSubtitleTests.swift in Sources */,
 				C5A1D7E09B3F42688E10ABA2 /* CastSubtitleStyleTests.swift in Sources */,
+				C5A1D7E09B3F42688E10ABB2 /* DlnaStartTests.swift in Sources */,
 				5C1E0A7743D24B1F9A6E2D01 /* CastHLSTests.swift in Sources */,
 				5C1E0A7743D24B1F9A6E2D21 /* CastLocalNetworkTests.swift in Sources */,
 			);
