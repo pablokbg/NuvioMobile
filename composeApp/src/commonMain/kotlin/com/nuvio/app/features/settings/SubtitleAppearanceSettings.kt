@@ -183,7 +183,7 @@ internal fun SubtitleAppearanceSettings(
             onColorSelected = {
                 val selected = it.copy(alpha = color.alpha)
                 onStyleChanged(when (target) {
-                    "background" -> style.copy(backgroundColor = selected)
+                    "background" -> style.withBackground(it)
                     "outline" -> style.copy(outlineColor = selected)
                     else -> style.copy(textColor = selected)
                 })

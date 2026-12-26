@@ -2342,17 +2342,16 @@ internal fun MainAppContent(
 
             if (initialHomeReady && currentRoute is TabsRoute && selectedTab == AppScreenTab.Home) {
                 CastHomeControl(modifier = Modifier.zIndex(16f))
+                LaunchedEffect(navController) {
+                    CastPlayerReturn.requests.collect { launch ->
+                        if (navController.currentRoute is PlayerRoute) return@collect
+                        val launchId = PlayerLaunchStore.put(launch)
+                        navController.navigate(PlayerRoute(launchId = launchId, title = launch.title))
+                    }
+                }
             }
 
             CastFailuresOutsidePlayer()
-
-            LaunchedEffect(navController) {
-                CastPlayerReturn.requests.collect { launch ->
-                    if (navController.currentRoute is PlayerRoute) return@collect
-                    val launchId = PlayerLaunchStore.put(launch)
-                    navController.navigate(PlayerRoute(launchId = launchId, title = launch.title))
-                }
-            }
 
             NuvioToastHost(
                 modifier = Modifier

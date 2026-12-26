@@ -1,7 +1,9 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import com.nuvio.app.features.player.cast.CastConnectionState
 import com.nuvio.app.features.player.cast.CastController
@@ -17,6 +19,11 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
     val cast = castController ?: return
 
     OwnCastFailures()
+
+    val launch = remember(this) { args.launchId?.let(PlayerLaunchStore::get) }
+    DisposableEffect(this, launch) {
+        onDispose { launch?.let(::rememberCastReturn) }
+    }
 
     LaunchedEffect(cast) {
         val attempts = CastSourceAttempts()
@@ -109,10 +116,10 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
     }
 }
 
-internal fun PlayerScreenRuntime.rememberCastReturn(launch: PlayerLaunch?) {
+private fun PlayerScreenRuntime.rememberCastReturn(launch: PlayerLaunch) {
     val contentId = playbackSession.videoId
-    if (launch != null && castController?.isPlayingContent(contentId) == true) {
-        CastPlayerReturn.remember(contentId, launch)
+    if (castController?.isPlayingContent(contentId) == true) {
+        CastPlayerReturn.remember(contentId, currentLaunch(launch))
     }
 }
 

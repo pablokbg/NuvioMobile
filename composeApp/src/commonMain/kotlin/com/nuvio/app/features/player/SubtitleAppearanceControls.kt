@@ -88,7 +88,7 @@ internal fun SubtitleAppearanceControls(
             onStyleChanged(style.copy(textColor = style.textColor.copy(alpha = it / 100f)))
         }
         SubtitleColorControl(stringResource(Res.string.settings_playback_subtitle_background_color), style.backgroundColor) {
-            onStyleChanged(style.copy(backgroundColor = it.copy(alpha = style.backgroundColor.alpha)))
+            onStyleChanged(style.withBackground(it))
         }
         val backgroundOpacity = (style.backgroundColor.alpha * 100).roundToInt()
         SubtitleValueControl(stringResource(Res.string.subtitle_background_opacity), backgroundOpacity, 0..100, 5, "$backgroundOpacity%") {

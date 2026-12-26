@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,10 +34,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.nuvio.app.core.ui.LocalNuvioBottomNavigationOverlayPadding
 import com.nuvio.app.core.ui.nuvio
-import com.nuvio.app.core.ui.nuvioSafeBottomPadding
+import com.nuvio.app.core.ui.nuvioBottomNavigationBarInsets
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_play
 import nuvio.composeapp.generated.resources.cast_status_casting_to
@@ -49,6 +52,13 @@ internal val CastPlaybackBarSpace = 76.dp
 internal fun isCastPlaybackBarVisible(): Boolean {
     val controller = rememberSharedCastController() ?: return false
     return controller.isCasting && controller.currentRequest != null
+}
+
+@Composable
+private fun bottomNavigationHeight(): Dp {
+    val inset = nuvioBottomNavigationBarInsets().asPaddingValues().calculateBottomPadding()
+    val overlay = LocalNuvioBottomNavigationOverlayPadding.current
+    return if (inset > overlay) inset else inset + overlay
 }
 
 @Composable
@@ -65,7 +75,7 @@ internal fun CastPlaybackBar(modifier: Modifier = Modifier) {
         val tokens = MaterialTheme.nuvio
         Surface(
             modifier = Modifier
-                .padding(bottom = nuvioSafeBottomPadding(8.dp))
+                .padding(bottom = bottomNavigationHeight() + 8.dp)
                 .padding(horizontal = 12.dp)
                 .widthIn(max = 480.dp),
             shape = tokens.shapes.card,

@@ -120,6 +120,8 @@ internal val subtitleOutlineWidthRange: IntRange = 1..5
 internal val subtitleFontSizeRangeSp: IntRange
     get() = if (isIos) 6..40 else 12..60
 
+private const val SUBTITLE_BACKGROUND_ALPHA_DEFAULT = 0.65f
+
 data class SubtitleStyleState(
     val textColor: Color = Color.White,
     val backgroundColor: Color = Color.Transparent,
@@ -134,6 +136,11 @@ data class SubtitleStyleState(
     val showOnlyPreferredLanguages: Boolean = false,
     val appearance: SubtitleAppearance = SubtitleAppearance(),
 ) {
+    fun withBackground(color: Color): SubtitleStyleState {
+        val alpha = backgroundColor.alpha.takeIf { it > 0f } ?: SUBTITLE_BACKGROUND_ALPHA_DEFAULT
+        return copy(backgroundColor = color.copy(alpha = alpha))
+    }
+
     companion object {
         val DEFAULT = SubtitleStyleState()
     }
