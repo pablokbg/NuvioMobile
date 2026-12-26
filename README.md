@@ -55,7 +55,7 @@ La IPA se distribuye sin firmar y sin claves de servicios externos; las funcione
 **Requisitos:** macOS, Xcode 27, Java 17, CocoaPods y `ANDROID_HOME` definido (puede apuntar a un directorio vacío).
 
 ```bash
-git clone --recurse-submodules -b feature/tv-casting https://github.com/pablokbg/NuvioMobile.git
+git clone --recurse-submodules https://github.com/pablokbg/NuvioMobile.git
 cd NuvioMobile
 ./scripts/prepare-ios-dependencies.sh
 (cd iosApp && pod install)
