@@ -6,6 +6,7 @@ import androidx.compose.runtime.snapshotFlow
 import com.nuvio.app.features.player.cast.CastConnectionState
 import com.nuvio.app.features.player.cast.CastController
 import com.nuvio.app.features.player.cast.CastFailure
+import com.nuvio.app.features.player.cast.CastPlayerReturn
 import com.nuvio.app.features.player.cast.OwnCastFailures
 import com.nuvio.app.features.player.cast.showCastFailure
 import kotlinx.coroutines.launch
@@ -105,6 +106,13 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
                     wasMirroring = false
                 }
             }
+    }
+}
+
+internal fun PlayerScreenRuntime.rememberCastReturn(launch: PlayerLaunch?) {
+    val contentId = playbackSession.videoId
+    if (launch != null && castController?.isPlayingContent(contentId) == true) {
+        CastPlayerReturn.remember(contentId, launch)
     }
 }
 

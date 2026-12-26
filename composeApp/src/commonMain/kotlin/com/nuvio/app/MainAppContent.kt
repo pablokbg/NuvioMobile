@@ -169,6 +169,8 @@ import com.nuvio.app.features.player.prepareExternalPlayerLaunch
 import com.nuvio.app.features.player.LockPlayerToLandscape
 import com.nuvio.app.features.player.HidePlayerSystemBars
 import com.nuvio.app.features.player.cast.CastFailuresOutsidePlayer
+import com.nuvio.app.features.player.cast.CastPlayerReturn
+import com.nuvio.app.features.player.cast.isCastPlaybackBarVisible
 import com.nuvio.app.features.player.cast.CastHomeControl
 import com.nuvio.app.features.player.rememberExternalPlayerLauncher
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -2321,7 +2323,7 @@ internal fun MainAppContent(
             }
 
             NuvioFloatingPrompt(
-                visible = resumePromptItem != null,
+                visible = resumePromptItem != null && !isCastPlaybackBarVisible(),
                 imageUrl = resumePromptItem?.poster ?: resumePromptItem?.imageUrl,
                 title = resumePromptItem?.title.orEmpty(),
                 subtitle = resumePromptItem?.let { localizedContinueWatchingSubtitle(it) }.orEmpty(),
@@ -2343,6 +2345,14 @@ internal fun MainAppContent(
             }
 
             CastFailuresOutsidePlayer()
+
+            LaunchedEffect(navController) {
+                CastPlayerReturn.requests.collect { launch ->
+                    if (navController.currentRoute is PlayerRoute) return@collect
+                    val launchId = PlayerLaunchStore.put(launch)
+                    navController.navigate(PlayerRoute(launchId = launchId, title = launch.title))
+                }
+            }
 
             NuvioToastHost(
                 modifier = Modifier

@@ -470,6 +470,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         onDispose {
             args.launchId?.let { launchId ->
                 PlayerLaunchStore.update(launchId) { currentLaunch(it) }
+                rememberCastReturn(PlayerLaunchStore.get(launchId))
                 // The player is gone: release the launch payload once the restore window has
                 // passed (a configuration change recreates the composition and the player
                 // re-reads its launch from the store).
