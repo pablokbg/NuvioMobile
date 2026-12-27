@@ -244,7 +244,11 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             startMs: startPositionMs,
             access: session.device.networkAddress.ipAddress.map(CastServerAccess.host)
         ) { [weak self] media in
-            guard let self, let media, let position = self.start?.positionMs else { return }
+            guard let self, let position = self.start?.positionMs else { return }
+            guard let media else {
+                self.rejectSource()
+                return
+            }
             if subtitles != nil, !media.isConverted { self.reportMissingSubtitles() }
             self.listsSubtitles = media.isConverted
             self.open(media, metadata: metadata, positionMs: position, client: client)
@@ -416,6 +420,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private func reportSlowness() {
         guard !hasReportedSlowness else { return }
         hasReportedSlowness = true
+        NSLog("NuvioCast: receiver too slow (%lld kbps)", getReceiverBitsPerSecond() / 1000)
         listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
     }
 
@@ -491,6 +496,8 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     func getIsPlaying() -> Bool {
         start?.isPending != true && remoteClient?.mediaStatus?.playerState == .playing
     }
+
+    func getReceiverBitsPerSecond() -> Int64 { source.receiverBitsPerSecond }
 
     func getIsBuffering() -> Bool {
         if start?.isPending == true { return true }

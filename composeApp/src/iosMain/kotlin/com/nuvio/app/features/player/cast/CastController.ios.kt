@@ -86,6 +86,7 @@ interface NuvioCastBridge {
     fun getDurationMs(): Long
     fun getIsPlaying(): Boolean
     fun getIsBuffering(): Boolean
+    fun getReceiverBitsPerSecond(): Long
 
     fun destroy()
 }
@@ -191,6 +192,9 @@ private class IosCastController(
 
     override fun isPlayingSource(contentId: String, sourceKey: String): Boolean =
         isPlayingContent(contentId) && currentRequest?.sourceKey == sourceKey
+
+    override val receiverBitsPerSecond: Long
+        get() = bridge.getReceiverBitsPerSecond()
 
     override fun watchReceivers(enabled: Boolean) = bridge.watchReceivers(enabled)
 
@@ -324,6 +328,9 @@ private class CombinedIosCastController(
 
     override val currentRequest: CastMediaRequest?
         get() = active?.currentRequest
+
+    override val receiverBitsPerSecond: Long
+        get() = active?.receiverBitsPerSecond ?: 0L
 
     override val failures: Flow<CastFailure> = backends.map { it.failures }.merge()
 

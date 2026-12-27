@@ -689,6 +689,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     func getPositionMs() -> Int64 { queue.sync { positionMs } }
     func getDurationMs() -> Int64 { queue.sync { durationMs } }
     func getIsPlaying() -> Bool { queue.sync { playing } }
+    func getReceiverBitsPerSecond() -> Int64 { 0 }
     func getIsBuffering() -> Bool { queue.sync { buffering || (casting && !hasPlayed && !isPaused) } }
 
     func destroy() {

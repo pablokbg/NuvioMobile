@@ -155,5 +155,6 @@ private final class FakeCastBridge: NSObject, NuvioCastBridge {
     func getDurationMs() -> Int64 { 60_000 }
     func getIsPlaying() -> Bool { casting }
     func getIsBuffering() -> Bool { false }
+    func getReceiverBitsPerSecond() -> Int64 { 0 }
     func destroy() {}
 }

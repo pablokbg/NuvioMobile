@@ -164,5 +164,6 @@ final class CastNowPlayingBridge: NSObject, NuvioCastBridge, CastBridgeListener,
     func getDurationMs() -> Int64 { bridge.getDurationMs() }
     func getIsPlaying() -> Bool { bridge.getIsPlaying() }
     func getIsBuffering() -> Bool { bridge.getIsBuffering() }
+    func getReceiverBitsPerSecond() -> Int64 { bridge.getReceiverBitsPerSecond() }
     func destroy() { bridge.destroy() }
 }

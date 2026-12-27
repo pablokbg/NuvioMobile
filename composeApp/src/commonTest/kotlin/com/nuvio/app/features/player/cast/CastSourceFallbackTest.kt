@@ -67,6 +67,16 @@ class CastSourceFallbackTest {
     }
 
     @Test
+    fun aMeasuredReceiverGetsTheFirstSourceItCanFollow() {
+        val target = castTargetSizeBytes(bitsPerSecond = 25_000_000L, durationMs = 9_141_000L)
+        val sources = listOf(stream("1080p 33.1 GB"), stream("1080p 7.5 GB"), stream("1080p 3.2 GB"))
+        assertEquals(19_995_937_500L, target)
+        assertEquals(sources[1], nextCastSource(sources, { false }, "a", targetSizeBytes = target))
+        assertEquals(sources[2], nextCastSource(sources, { false }, "a", targetSizeBytes = 1_000_000_000L))
+        assertNull(castTargetSizeBytes(bitsPerSecond = 0L, durationMs = 9_141_000L))
+    }
+
+    @Test
     fun ignoresSourcesWithoutADirectLink() {
         val torrent = stream("1080p", url = "magnet:?xt=urn:btih:abc")
         assertNull(next(torrent))

@@ -1,3 +1,4 @@
+import Libavcodec
 import XCTest
 @testable import Nuvio
 
@@ -24,6 +25,13 @@ final class CastHLSTests: XCTestCase {
         let samples = [Int64(0), 0, 0].map { FragmentedMP4.VideoSample(presentation: $0, isKeyframe: $0 == 0, data: Data([1])) }
         let data = FragmentedMP4.segment(sequence: 0, video: samples, videoEnd: second, audio: [], firstAudioFrame: 0)
         XCTAssertFalse(data.isEmpty)
+    }
+
+    func testKnowsWhichVideoReceiversPlay() {
+        XCTAssertTrue(CastRemuxer.canPlay(AV_CODEC_ID_HEVC))
+        XCTAssertTrue(CastRemuxer.canPlay(AV_CODEC_ID_AV1))
+        XCTAssertFalse(CastRemuxer.canPlay(AV_CODEC_ID_VC1))
+        XCTAssertFalse(CastRemuxer.canPlay(AV_CODEC_ID_MPEG2VIDEO))
     }
 
     func testRejectsUnusableIndexes() {

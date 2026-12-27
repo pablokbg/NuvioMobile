@@ -256,6 +256,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
 
     func getIsPlaying() -> Bool { player.map { $0.timeControlStatus != .paused } ?? false }
 
+    func getReceiverBitsPerSecond() -> Int64 { source.receiverBitsPerSecond }
+
     func getIsBuffering() -> Bool {
         phase == .casting && (!hasStarted || player?.timeControlStatus == .waitingToPlayAtSpecifiedRate)
     }

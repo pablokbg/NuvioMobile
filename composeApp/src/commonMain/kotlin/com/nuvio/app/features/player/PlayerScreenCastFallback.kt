@@ -7,6 +7,7 @@ import com.nuvio.app.features.player.cast.CastConnectionState
 import com.nuvio.app.features.player.cast.CastController
 import com.nuvio.app.features.player.cast.CastMediaRequest
 import com.nuvio.app.features.player.cast.castSizeBytes
+import com.nuvio.app.features.player.cast.castTargetSizeBytes
 import com.nuvio.app.features.player.cast.nextCastSource
 import com.nuvio.app.features.streams.StreamItem
 import kotlinx.coroutines.CancellationException
@@ -57,8 +58,10 @@ internal suspend fun PlayerScreenRuntime.castNextSource(
     attempts.markTried(activeStream?.playerSourceIdentityKey(), activeSourceUrl)
     if (attempts.isExhausted) return false
     val maxSizeBytes = if (isTooSlow) (attempts.currentSizeBytes ?: activeStream?.castSizeBytes)?.let { it * 6 / 10 } else null
+    val durationMs = cast.playbackSnapshot.durationMs.takeIf { it > 0L } ?: playbackSnapshot.durationMs
+    val targetSizeBytes = castTargetSizeBytes(cast.receiverBitsPerSecond, durationMs)
     val failedUrl = activeSourceUrl
-    val replacement = withTimeoutOrNull(CAST_SOURCE_SEARCH_TIMEOUT_MS) { findCastSource(attempts, maxSizeBytes) }
+    val replacement = withTimeoutOrNull(CAST_SOURCE_SEARCH_TIMEOUT_MS) { findCastSource(attempts, maxSizeBytes, targetSizeBytes) }
     if (cast.connectionState != CastConnectionState.Connected) return true
     if (activeSourceUrl != failedUrl) return true
     val url = replacement?.playableDirectUrl ?: return false
@@ -106,6 +109,7 @@ internal val PlayerScreenRuntime.selectedCastAudio: AudioTrack?
 private suspend fun PlayerScreenRuntime.findCastSource(
     attempts: CastSourceAttempts,
     maxSizeBytes: Long?,
+    targetSizeBytes: Long?,
 ): StreamItem? {
     val videoId = activeVideoId ?: return null
     try {
@@ -124,6 +128,7 @@ private suspend fun PlayerScreenRuntime.findCastSource(
                 isTried = attempts::isTried,
                 failedAddonId = activeProviderAddonId,
                 maxSizeBytes = maxSizeBytes,
+                targetSizeBytes = targetSizeBytes,
             )
             if (next == null) {
                 if (searchDone) return null

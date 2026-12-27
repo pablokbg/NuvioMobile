@@ -5,6 +5,7 @@ import Libavutil
 
 enum CastRemuxError: Error {
     case unsupported
+    case unplayableVideo
     case failed
 }
 
@@ -33,6 +34,9 @@ final class CastRemuxer {
 
     private static let receiverAudio: Set<UInt32> = Set([
         AV_CODEC_ID_AAC, AV_CODEC_ID_MP3, AV_CODEC_ID_OPUS, AV_CODEC_ID_VORBIS, AV_CODEC_ID_FLAC,
+    ].map(\.rawValue))
+    private static let receiverVideo: Set<UInt32> = Set([
+        AV_CODEC_ID_H264, AV_CODEC_ID_HEVC, AV_CODEC_ID_VP8, AV_CODEC_ID_VP9, AV_CODEC_ID_AV1, AV_CODEC_ID_NONE,
     ].map(\.rawValue))
     private static let maximumAudioLag = 10 * HLSSegmentPlan.timescale
     private static let boundaryTolerance: Int64 = 450
@@ -67,6 +71,10 @@ final class CastRemuxer {
         defer { if !isHandedOver { avformat_close_input(&context) } }
         guard let input = context else { throw CastRemuxError.failed }
         let streams = (0..<Int(input.pointee.nb_streams)).compactMap { input.pointee.streams[$0] }
+        let pictures = streams.filter(isPicture)
+        guard pictures.isEmpty || pictures.contains(where: { canPlay($0.pointee.codecpar.pointee.codec_id) }) else {
+            throw CastRemuxError.unplayableVideo
+        }
         let audioStreams = streams.filter { $0.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_AUDIO }
         guard let selected = chooseAudio(audioStreams, choice) else { return nil }
         let isPlayable = receiverAudio.contains(selected.pointee.codecpar.pointee.codec_id.rawValue)
@@ -248,10 +256,16 @@ final class CastRemuxer {
         }
     }
 
+    static func canPlay(_ codec: AVCodecID) -> Bool { receiverVideo.contains(codec.rawValue) }
+
+    private static func isPicture(_ stream: UnsafeMutablePointer<AVStream>) -> Bool {
+        stream.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_VIDEO
+            && stream.pointee.disposition & AV_DISPOSITION_ATTACHED_PIC == 0
+    }
+
     private static func isVideo(_ stream: UnsafeMutablePointer<AVStream>) -> Bool {
         let parameters = stream.pointee.codecpar.pointee
-        return parameters.codec_type == AVMEDIA_TYPE_VIDEO
-            && stream.pointee.disposition & AV_DISPOSITION_ATTACHED_PIC == 0
+        return isPicture(stream)
             && (parameters.codec_id == AV_CODEC_ID_H264 || parameters.codec_id == AV_CODEC_ID_HEVC)
     }
 

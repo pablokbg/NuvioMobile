@@ -35,6 +35,7 @@ final class CastHLSServer {
     private var target: Int?
     private var isProducing = false
     private var delivery = CastDelivery()
+    private var transfers: [ObjectIdentifier: Int] = [:]
 
     init?(
         remuxer: CastRemuxer,
@@ -107,7 +108,11 @@ final class CastHLSServer {
         }
     }
 
-    var isTooSlow: Bool { queue.sync { delivery.isTooSlow } }
+    var isTooSlow: Bool { queue.sync { delivery.isTooSlow(now: ProcessInfo.processInfo.systemUptime) } }
+
+    var receiverBitsPerSecond: Int64 {
+        queue.sync { delivery.bitsPerSecond(now: ProcessInfo.processInfo.systemUptime) }
+    }
 
     func hideSubtitles() { queue.sync { listsSubtitles = false } }
 
@@ -145,6 +150,7 @@ final class CastHLSServer {
     private func forget(_ id: ObjectIdentifier) {
         connections[id] = nil
         requestedAt[id] = nil
+        if let transfer = transfers.removeValue(forKey: id) { delivery.dropped(transfer) }
         for (index, list) in waiting {
             let remaining = list.filter { ObjectIdentifier($0) != id }
             waiting[index] = remaining.isEmpty ? nil : remaining
@@ -272,10 +278,14 @@ final class CastHLSServer {
     }
 
     private func send(_ index: Int, _ data: Data, _ connection: NWConnection) {
-        let requested = requestedAt[ObjectIdentifier(connection)] ?? ProcessInfo.processInfo.systemUptime
+        let now = ProcessInfo.processInfo.systemUptime
+        let id = ObjectIdentifier(connection)
+        let requested = requestedAt[id] ?? now
         let media = TimeInterval(remuxer.plan.length(index)) / TimeInterval(HLSSegmentPlan.timescale)
+        let transfer = delivery.started(media: media, bytes: data.count, now: now)
+        transfers[id] = transfer
         respond(connection, "200 OK", "video/iso.segment", data) { [weak self] in
-            self?.delivery.finished(media: media, wait: ProcessInfo.processInfo.systemUptime - requested)
+            self?.delivery.finished(transfer, requested: requested, now: ProcessInfo.processInfo.systemUptime)
         }
     }
 

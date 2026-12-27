@@ -32,20 +32,20 @@ final class CastReceiverSource {
     ) {
         stop()
         let current = generation
-        let deliver: (CastReceiverMedia?) -> Void = { media in
+        let deliver: (CastReceiverMedia?, Bool) -> Void = { media, isPlayable in
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.generation == current else { return }
                 self.cancelOpening = nil
-                completion(media ?? (alwaysConverts ? nil : self.original(url, contentType, headersJson, access)))
+                completion(media ?? (alwaysConverts || !isPlayable ? nil : self.original(url, contentType, headersJson, access)))
             }
         }
         guard contentType != Self.playlistType, contentType != "application/dash+xml",
               let access, let address = CastMediaServer.wifiAddress() else {
-            deliver(nil)
+            deliver(nil, true)
             return
         }
         queue.async { [weak self] in
-            let remuxer = Self.open(
+            let (remuxer, isPlayable) = Self.open(
                 url: url,
                 headers: AirPlayMediaSupport.headers(headersJson),
                 audio: audio,
@@ -71,7 +71,7 @@ final class CastReceiverSource {
                       access: access,
                       localAddress: address
                   ) else {
-                deliver(nil)
+                deliver(nil, isPlayable)
                 return
             }
             DispatchQueue.main.async {
@@ -83,13 +83,15 @@ final class CastReceiverSource {
                 server.start { value in
                     deliver(value.flatMap(URL.init(string:)).map { address in
                         CastReceiverMedia(url: address, contentType: Self.playlistType, isConverted: true)
-                    })
+                    }, true)
                 }
             }
         }
     }
 
     var isTooSlow: Bool { server?.isTooSlow == true }
+
+    var receiverBitsPerSecond: Int64 { server?.receiverBitsPerSecond ?? 0 }
 
     func restyle(_ style: CastSubtitleStyle) -> Int? { server?.restyle(style) }
 
@@ -112,22 +114,25 @@ final class CastReceiverSource {
         audio: CastAudioChoice,
         always: Bool,
         onCreate: (@escaping () -> Void) -> Void
-    ) -> CastRemuxer? {
+    ) -> (remuxer: CastRemuxer?, isPlayable: Bool) {
         var isCancelled = { false }
         for attempt in 1...openingAttempts where !isCancelled() {
             do {
-                return try CastRemuxer.open(url: url, headers: headers, audio: audio, always: always) { cancel, wasCancelled in
-                    isCancelled = wasCancelled
-                    onCreate(cancel)
+                let remuxer = try CastRemuxer.open(url: url, headers: headers, audio: audio, always: always) {
+                    isCancelled = $1
+                    onCreate($0)
                 }
+                return (remuxer, true)
             } catch CastRemuxError.unsupported {
-                return nil
+                return (nil, true)
+            } catch CastRemuxError.unplayableVideo {
+                return (nil, false)
             } catch {
                 NSLog("NuvioCast: source did not open (attempt %ld)", attempt)
                 if attempt < openingAttempts { Thread.sleep(forTimeInterval: 1) }
             }
         }
-        return nil
+        return (nil, true)
     }
 
     private func original(

@@ -37,6 +37,9 @@ internal val StreamItem.castSizeBytes: Long?
         }
     }
 
+internal fun castTargetSizeBytes(bitsPerSecond: Long, durationMs: Long): Long? =
+    if (bitsPerSecond > 0L && durationMs > 0L) bitsPerSecond / 8 * (durationMs / 1000) * 7 / 10 else null
+
 internal val StreamItem.canBeCast: Boolean
     get() = !needsServerPreparation && !isUsenet &&
         (playableDirectUrl != null || isDirectDebridStream || isCachedDebridTorrentStream)
@@ -46,6 +49,7 @@ internal fun nextCastSource(
     isTried: (StreamItem) -> Boolean,
     failedAddonId: String?,
     maxSizeBytes: Long? = null,
+    targetSizeBytes: Long? = null,
 ): StreamItem? = streams
     .filter { stream ->
         stream.canBeCast && !isTried(stream) && (stream.castVideoHeight ?: 0) <= MAX_FALLBACK_HEIGHT &&
@@ -53,6 +57,10 @@ internal fun nextCastSource(
     }
     .minWithOrNull(
         compareBy(
+            { stream ->
+                val size = stream.castSizeBytes ?: 0L
+                if (targetSizeBytes == null || size <= targetSizeBytes) 0L else size
+            },
             { stream ->
                 when (stream.castVideoHeight) {
                     1080 -> 0
