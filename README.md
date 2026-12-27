@@ -50,7 +50,7 @@
 - Subtítulos en la TV: los elegidos en el reproductor, tanto los integrados en un MKV como los de un complemento, con su retraso. Se pueden cambiar durante el envío.
 - Estilo de los subtítulos en la TV: tamaño, color, fondo, opacidad y negrita. Los cambios hechos en el reproductor o en Ajustes se aplican durante el envío.
 - Barra de reproducción en la pantalla de inicio durante el envío, con pausa y acceso directo al reproductor.
-- Cambio automático a una fuente de 1080p o inferior cuando el receptor de Google Cast rechaza la original.
+- Cambio automático a otra fuente de 1080p o inferior, en el mismo minuto, cuando el receptor rechaza la original o la red no alcanza la velocidad que necesita.
 - Reanudación desde la última posición de reproducción.
 - Control desde la aplicación y desde los controles multimedia del sistema.
 - Envío en segundo plano y con el dispositivo bloqueado, con controles en la pantalla de bloqueo aunque se cierre el reproductor.
