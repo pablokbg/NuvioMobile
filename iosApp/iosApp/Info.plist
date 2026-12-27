@@ -56,6 +56,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>UIRequiresPersistentWiFi</key>
+	<true/>
 	<key>AVInitialRouteSharingPolicy</key>
 	<string>LongFormVideo</string>
 	<key>NSLocalNetworkUsageDescription</key>

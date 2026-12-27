@@ -2,7 +2,12 @@ import AVFoundation
 import UIKit
 
 final class CastKeepAlive {
-    private var player: AVAudioPlayer?
+    private static let checkInterval: TimeInterval = 2
+
+    private(set) var player: AVAudioPlayer?
+    private var watchdog: Timer?
+    private var lastDeviceTime: TimeInterval = 0
+    private let grace = BackgroundGrace()
     private var observers: [NSObjectProtocol] = []
     private let audioHold = CastAudioHold()
     private var isInterrupted = false
@@ -43,11 +48,19 @@ final class CastKeepAlive {
                 if self?.player?.isPlaying == false { self?.play() }
             },
         ]
+        lastDeviceTime = 0
+        let timer = Timer(timeInterval: Self.checkInterval, repeats: true) { [weak self] _ in self?.check() }
+        RunLoop.main.add(timer, forMode: .common)
+        watchdog = timer
+        grace.hold()
         play()
     }
 
     func stop() {
         DispatchQueue.main.async { [self] in
+            watchdog?.invalidate()
+            watchdog = nil
+            grace.release()
             player?.stop()
             player = nil
             endInterruption()
@@ -61,6 +74,22 @@ final class CastKeepAlive {
         let player = try? AVAudioPlayer(data: silence)
         player?.numberOfLoops = -1
         return player
+    }
+
+    private func check() {
+        let time = player?.deviceCurrentTime ?? 0
+        let isRunning = player?.isPlaying == true && time > lastDeviceTime
+        lastDeviceTime = time
+        grace.hold()
+        guard !isRunning else { return }
+        NSLog("NuvioCast: background audio stopped")
+        if isInterrupted {
+            playAlongside()
+        } else {
+            self.player = Self.makePlayer()
+            lastDeviceTime = 0
+            play()
+        }
     }
 
     private func interruptionChanged(isInterrupted: Bool) {
@@ -92,8 +121,7 @@ final class CastKeepAlive {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, options: .mixWithOthers)
         try? session.setActive(true)
-        if player?.play() == true { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.playAlongside() }
+        player?.play()
     }
 
     private func play() {
