@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.streams.StreamItem
-import com.nuvio.app.isDesktop
 import com.nuvio.app.navigation.DetailEpisodeFocus
 
 data class PlayableTarget(
@@ -44,33 +43,18 @@ fun MetaDetailsScreen(
     modifier: Modifier = Modifier,
     episodeFocus: DetailEpisodeFocus? = null,
 ) {
-    if (isDesktop) {
-        MetaDetailsScreenDesktop(
-            type = type,
-            id = id,
-            onBack = onBack,
-            onLaunchStream = onLaunchStream,
-            onOpenMeta = onOpenMeta,
-            onCastClick = onCastClick,
-            onCompanyClick = onCompanyClick,
-            sharedTransitionScope = sharedTransitionScope,
-            animatedVisibilityScope = animatedVisibilityScope,
-            modifier = modifier,
-        )
-    } else {
-        MetaDetailsScreenMobile(
-            type = type,
-            id = id,
-            onBack = onBack,
-            onPlay = onPlay,
-            onPlayManually = onPlayManually,
-            onOpenMeta = onOpenMeta,
-            onCastClick = onCastClick,
-            onCompanyClick = onCompanyClick,
-            sharedTransitionScope = sharedTransitionScope,
-            animatedVisibilityScope = animatedVisibilityScope,
-            modifier = modifier,
-            episodeFocus = episodeFocus,
-        )
-    }
+    MetaDetailsScreenMobile(
+        type = type,
+        id = id,
+        onBack = onBack,
+        onPlay = onPlay,
+        onPlayManually = onPlayManually,
+        onOpenMeta = onOpenMeta,
+        onCastClick = onCastClick,
+        onCompanyClick = onCompanyClick,
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+        modifier = modifier,
+        episodeFocus = episodeFocus,
+    )
 }

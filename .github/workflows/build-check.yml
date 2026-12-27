@@ -93,7 +93,3 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
             build
-
-  # Desktop targets (macOS .dmg, Windows .exe, Linux) are not yet wired up in
-  # composeApp/build.gradle.kts. Add a `jvm("desktop")` target with the Compose
-  # Desktop plugin and matching `desktop` matrix jobs here once that lands.

@@ -69,9 +69,6 @@ body:
       options:
         - iOS (iPhone)
         - iOS (iPad)
-        - macOS (desktop)
-        - Windows (desktop)
-        - Linux (desktop)
         - iOS simulator
         - Other (please describe below)
     validations:
@@ -90,7 +87,7 @@ body:
     id: os_version
     attributes:
       label: OS version
-      placeholder: "e.g. iOS 18.1, macOS 15.2"
+      placeholder: "e.g. iOS 18.1"
     validations:
       required: true
 
@@ -116,7 +113,6 @@ body:
         - Settings
         - Sync (Trakt / remote)
         - Downloads / Offline
-        - Platform-specific (iOS only / Desktop only)
         - Other
     validations:
       required: true
@@ -228,7 +224,6 @@ body:
         For other bug reports, logs are optional but still helpful.
 
         **iOS:** Crash log from Xcode Organizer or Console.app
-        **Desktop:** Terminal/console output from around the time the issue occurred
       render: shell
       placeholder: |
         Paste logs here

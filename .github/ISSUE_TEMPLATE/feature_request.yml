@@ -32,7 +32,6 @@ body:
         - Settings
         - Sync (Trakt / remote)
         - Downloads / Offline
-        - Platform-specific (iOS only / Desktop only)
         - Other
     validations:
       required: true
