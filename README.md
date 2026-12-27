@@ -70,11 +70,12 @@ El icono se cambia en **Perfil → Apariencia → Icono de la app**. A los color
 
 ## Compatibilidad
 
-| Protocolo | MP4 | MKV | HLS | Subtítulos |
-|---|:---:|:---:|:---:|:---:|
-| DLNA | ✓ | ✓ | – | ✓ |
-| Google Cast | ✓ | ✓ | ✓ | ✓ |
-| AirPlay | Beta | ✓ | Beta | ✓ |
+| | DLNA | Google Cast | AirPlay |
+|---|:---:|:---:|:---:|
+| **MP4** | ✓ | ✓ | Beta |
+| **MKV** | ✓ | ✓ | ✓ |
+| **HLS** | – | ✓ | Beta |
+| **Subs** | ✓ | ✓ | ✓ |
 
 ✓ Comprobado · **Beta** Pendiente de comprobar · – No disponible
 
