@@ -11,7 +11,7 @@ final class CastMediaServer {
     private let allowedHost: String
     private let localAddress: String
     private let path: String
-    private var listener: NWListener?
+    private var listener: CastListener?
     private var relays: [ObjectIdentifier: CastMediaRelay] = [:]
 
     init?(
@@ -37,30 +37,12 @@ final class CastMediaServer {
 
     func start(completion: @escaping (String?) -> Void) {
         queue.async { [self] in
-            let parameters = NWParameters.tcp
-            parameters.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(localAddress), port: .any)
-            guard let listener = try? NWListener(using: parameters) else {
-                completion(nil)
-                return
-            }
-            var callback: ((String?) -> Void)? = completion
-            listener.stateUpdateHandler = { [weak self, weak listener] state in
-                guard let self else { return }
-                switch state {
-                case .ready:
-                    let port = listener?.port?.rawValue ?? 0
-                    callback?("http://\(self.localAddress):\(port)\(self.path)")
-                    callback = nil
-                case .failed, .cancelled:
-                    callback?(nil)
-                    callback = nil
-                default:
-                    break
-                }
-            }
-            listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
+            let listener = CastListener(address: localAddress, queue: queue) { [weak self] in self?.accept($0) }
             self.listener = listener
-            listener.start(queue: queue)
+            listener.start { [weak self] port in
+                guard let self else { return }
+                completion(port.map { "http://\(self.localAddress):\($0)\(self.path)" })
+            }
         }
     }
 

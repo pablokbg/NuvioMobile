@@ -21,6 +21,31 @@ final class CastMediaServerTests: XCTestCase {
         }
     }
 
+    func testListenerComesBackOnTheSamePort() async throws {
+        let queue = DispatchQueue(label: "listener-test")
+        let answer = Data("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".utf8)
+        let listener = CastListener(address: "127.0.0.1", queue: queue) { connection in
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { _, _, _, _ in
+                connection.send(content: answer, isComplete: true, completion: .contentProcessed { _ in })
+            }
+        }
+        let started = await withCheckedContinuation { continuation in
+            queue.async { listener.start { continuation.resume(returning: $0) } }
+        }
+        let port = try XCTUnwrap(started)
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/"))
+        let before = try await fetch(url)
+        XCTAssertEqual(before.0, Data("ok".utf8))
+
+        queue.async { listener.reopen() }
+        try await Task.sleep(nanoseconds: 2_500_000_000)
+        let after = try await fetch(url)
+        XCTAssertEqual(after.0, Data("ok".utf8))
+
+        queue.async { listener.cancel() }
+    }
+
     func testReadsTotalFromContentRange() {
         XCTAssertEqual(HTTPByteRange.total(fromContentRange: "bytes 0-0/4372373"), 4_372_373)
         XCTAssertNil(HTTPByteRange.total(fromContentRange: "bytes 0-0/*"))

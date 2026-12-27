@@ -12,7 +12,7 @@ final class CastHLSServer {
     private static let secondsAhead: Int64 = 14
     private static let bytesAhead = 70_000_000
     private static let bytesKept = 110_000_000
-    private static let attempts = 3
+    private static let attempts = 4
     private static let maximumConnections = 16
     private static let maximumHeaderBytes = 16_384
 
@@ -27,7 +27,7 @@ final class CastHLSServer {
     private let startMs: Int64
     private let announcesStart: Bool
     private let token: String
-    private var listener: NWListener?
+    private var listener: CastListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var segments: [Int: Data] = [:]
     private var waiting: [Int: [NWConnection]] = [:]
@@ -60,29 +60,12 @@ final class CastHLSServer {
 
     func start(completion: @escaping (String?) -> Void) {
         queue.async { [self] in
-            let parameters = NWParameters.tcp
-            parameters.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(localAddress), port: .any)
-            guard let listener = try? NWListener(using: parameters) else {
-                completion(nil)
-                return
-            }
-            var callback: ((String?) -> Void)? = completion
-            listener.stateUpdateHandler = { [weak self, weak listener] state in
-                guard let self else { return }
-                switch state {
-                case .ready:
-                    callback?("http://\(localAddress):\(listener?.port?.rawValue ?? 0)/\(token)/master.m3u8")
-                    callback = nil
-                case .failed, .cancelled:
-                    callback?(nil)
-                    callback = nil
-                default:
-                    break
-                }
-            }
-            listener.newConnectionHandler = { [weak self] in self?.accept($0) }
+            let listener = CastListener(address: localAddress, queue: queue) { [weak self] in self?.accept($0) }
             self.listener = listener
-            listener.start(queue: queue)
+            listener.start { [weak self] port in
+                guard let self else { return }
+                completion(port.map { "http://\(self.localAddress):\($0)/\(self.token)/master.m3u8" })
+            }
             target = remuxer.plan.index(atMs: startMs)
             produceNext()
         }
@@ -274,7 +257,9 @@ final class CastHLSServer {
         for attempt in 1...Self.attempts where !remuxer.isCancelled {
             if let data = try? remuxer.segment(index) { return data }
             NSLog("NuvioCast: segment failed (attempt %ld)", attempt)
-            if attempt < Self.attempts { Thread.sleep(forTimeInterval: TimeInterval(attempt)) }
+            guard attempt < Self.attempts else { break }
+            Thread.sleep(forTimeInterval: TimeInterval(attempt))
+            remuxer.reopen()
         }
         return nil
     }

@@ -44,6 +44,8 @@ final class CastRemuxer {
     let plan: HLSSegmentPlan
     let initialization: Data
     let masterPlaylist: String
+    private let url: String
+    private let headers: [String: String]
     private let interruption: Interruption
     private var context: UnsafeMutablePointer<AVFormatContext>?
     private var packet: UnsafeMutablePointer<AVPacket>?
@@ -81,21 +83,20 @@ final class CastRemuxer {
         if !always, isPlayable, selected == audioStreams.first { return nil }
         guard let picture = streams.first(where: isVideo) else { throw CastRemuxError.unsupported }
         isHandedOver = true
-        return try CastRemuxer(input, video: picture, audio: selected, interruption: interruption)
+        return try CastRemuxer(input, url: url, headers: headers, video: picture, audio: selected, interruption: interruption)
     }
 
     private init(
         _ input: UnsafeMutablePointer<AVFormatContext>,
+        url: String,
+        headers: [String: String],
         video: UnsafeMutablePointer<AVStream>,
         audio: UnsafeMutablePointer<AVStream>,
         interruption: Interruption
     ) throws {
         var context: UnsafeMutablePointer<AVFormatContext>? = input
         do {
-            for index in 0..<Int(input.pointee.nb_streams) {
-                guard let stream = input.pointee.streams[index], stream != video, stream != audio else { continue }
-                stream.pointee.discard = AVDISCARD_ALL
-            }
+            Self.keep([video.pointee.index, audio.pointee.index], in: input)
             guard av_seek_frame(input, video.pointee.index, 0, AVSEEK_FLAG_BACKWARD) >= 0 else {
                 throw CastRemuxError.unsupported
             }
@@ -127,6 +128,8 @@ final class CastRemuxer {
             throw error
         }
         self.context = context
+        self.url = url
+        self.headers = headers
         self.interruption = interruption
         packet = av_packet_alloc()
     }
@@ -139,6 +142,25 @@ final class CastRemuxer {
     var isCancelled: Bool { interruption.isCancelled }
 
     func cancel() { interruption.cancel() }
+
+    func reopen() {
+        guard !isCancelled, let current = context else { return }
+        var replacement = try? Self.openInput(url: url, headers: headers, interruption: interruption)
+        guard let input = replacement, input.pointee.nb_streams == current.pointee.nb_streams else {
+            avformat_close_input(&replacement)
+            return
+        }
+        Self.keep([videoIndex, audioIndex], in: input)
+        avformat_close_input(&context)
+        context = input
+        nextSegment = nil
+    }
+
+    private static func keep(_ indices: Set<Int32>, in input: UnsafeMutablePointer<AVFormatContext>) {
+        for index in 0..<Int(input.pointee.nb_streams) where !indices.contains(Int32(index)) {
+            input.pointee.streams[index]?.pointee.discard = AVDISCARD_ALL
+        }
+    }
 
     func segment(_ index: Int) throws -> Data {
         guard index >= 0, index < plan.count else { throw CastRemuxError.failed }

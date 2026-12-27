@@ -5,7 +5,7 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     private static let maximumHeaderBytes = 16_384
     private static let pauseThreshold = 4_194_304
     private static let resumeThreshold = 1_048_576
-    private static let maximumRetries = 5
+    private static let maximumRetries = 30
     private static let retryDelay: TimeInterval = 1
 
     private let connection: NWConnection
