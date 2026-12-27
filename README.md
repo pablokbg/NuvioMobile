@@ -62,14 +62,13 @@
 | Google Cast | ✓ | ✓ | ✓ | ✓ |
 | AirPlay | Experimental | ✓ | Experimental | ✓ |
 
-El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. El estilo se envía con los mecanismos estándar de cada protocolo, por lo que su aspecto final depende del receptor. En DLNA los dibuja la propia TV y algunas ignoran el color y el tamaño; si la TV también ofrece Google Cast o AirPlay, son preferibles para conservar el estilo. La tipografía, la sombra y el redondeo del fondo no se envían. En DLNA, cambiar los subtítulos o su estilo recarga el vídeo en la misma posición. «Experimental» indica que la función está implementada, pero pendiente de validación.
+El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. El estilo se envía con los mecanismos estándar de cada protocolo, por lo que su aspecto final depende del receptor. En DLNA los dibuja la propia TV y algunas ignoran el color y el tamaño; si la TV también ofrece Google Cast o AirPlay, son preferibles para conservar el estilo. La tipografía, la sombra y el redondeo del fondo no se envían. En DLNA, cambiar los subtítulos o su estilo recarga el vídeo en la misma posición. En Google Cast, los subtítulos integrados en un MKV pueden tardar en aparecer, porque se leen completos antes de enviarlos. «Experimental» indica que la función está implementada, pero pendiente de validación.
 
-> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por DLNA y AirPlay y los controles en la pantalla de bloqueo. El estilo de los subtítulos se ha comprobado en pantalla por AirPlay. Desde el simulador de iOS, un receptor físico de Google Cast ha aceptado los subtítulos y sus cambios de estilo; queda pendiente confirmar su aspecto en pantalla.
+> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por los tres protocolos y los controles en la pantalla de bloqueo. El cambio de color de los subtítulos se ha comprobado en pantalla por Google Cast y AirPlay.
 
 ### Hoja de ruta
 
 - Validación de audio TrueHD.
-- Validación en pantalla de los subtítulos y su estilo en Google Cast.
 
 ## Instalación
 
@@ -99,7 +98,7 @@ cd NuvioMobile
 
 ## English
 
-Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting over DLNA/UPnP, Google Cast and AirPlay. Only iOS is supported. See the compatibility table above for supported containers. Casting over the three protocols, and subtitles over DLNA and AirPlay, have been checked on iPhone with physical receivers. Subtitle size, colours and background follow the app settings while casting; this is still being validated on Google Cast and AirPlay. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
+Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting over DLNA/UPnP, Google Cast and AirPlay. Only iOS is supported. See the compatibility table above for supported containers. Casting and subtitles over the three protocols have been checked on iPhone with physical receivers. Subtitle style follows the app settings while casting; some DLNA receivers ignore colour and size. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
 
 ## Licencia y créditos
 
