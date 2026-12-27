@@ -44,22 +44,9 @@
 
 El icono se cambia en **Perfil → Apariencia → Icono de la app**. A los colores de la aplicación original se suma una sección de iconos temáticos:
 
-<table align="center">
-  <tr>
-    <td align="center"><img src="./Docs/icons/batman.png" alt="Icono Batman" width="96" height="96" /><br />Batman</td>
-    <td align="center"><img src="./Docs/icons/superman.png" alt="Icono Superman" width="96" height="96" /><br />Superman</td>
-    <td align="center"><img src="./Docs/icons/hulk.png" alt="Icono Hulk" width="96" height="96" /><br />Hulk</td>
-    <td align="center"><img src="./Docs/icons/dune.png" alt="Icono Dune" width="96" height="96" /><br />Dune</td>
-  </tr>
-</table>
-
-<table align="center">
-  <tr>
-    <td align="center"><img src="./Docs/icons/harry-potter.png" alt="Icono Harry Potter" width="96" height="96" /><br />Harry Potter</td>
-    <td align="center"><img src="./Docs/icons/star-wars.png" alt="Icono Star Wars" width="96" height="96" /><br />Star Wars</td>
-    <td align="center"><img src="./Docs/icons/lord-of-the-rings.png" alt="Icono El Señor de los Anillos" width="96" height="96" /><br />El Señor de los Anillos</td>
-  </tr>
-</table>
+<p align="center">
+  <img src="./Docs/screenshots/iconos.png" alt="Iconos temáticos: Batman, Superman, Hulk, Dune, Harry Potter, Star Wars y El Señor de los Anillos" width="800" />
+</p>
 
 ## Características
 
@@ -85,13 +72,26 @@ El icono se cambia en **Perfil → Apariencia → Icono de la app**. A los color
 
 | Protocolo | MP4 | MKV | HLS | Subtítulos |
 |---|:---:|:---:|:---:|:---:|
-| DLNA / UPnP | ✓ | ✓ | – | ✓ |
+| DLNA | ✓ | ✓ | – | ✓ |
 | Google Cast | ✓ | ✓ | ✓ | ✓ |
-| AirPlay | Experimental | ✓ | Experimental | ✓ |
+| AirPlay | Beta | ✓ | Beta | ✓ |
 
-El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Las fuentes 4K de mayor tamaño pueden necesitar unos 100 Mbps sostenidos en la red local. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. El estilo se envía con los mecanismos estándar de cada protocolo, por lo que su aspecto final depende del receptor. En DLNA los dibuja la propia TV y algunas ignoran el color y el tamaño; si la TV también ofrece Google Cast o AirPlay, son preferibles para conservar el estilo. La tipografía, la sombra y el redondeo del fondo no se envían. En DLNA, cambiar los subtítulos o su estilo recarga el vídeo en la misma posición. En Google Cast se cambian sin interrumpir la reproducción; tras once cambios en un mismo envío, el siguiente recarga el vídeo. «Experimental» indica que la función está implementada, pero pendiente de validación.
+✓ Comprobado · **Beta** Pendiente de comprobar · – No disponible
 
-> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por los tres protocolos y los controles en la pantalla de bloqueo. El cambio de color de los subtítulos se ha comprobado en pantalla por Google Cast y AirPlay. También en iPhone, por Google Cast, se han comprobado el cambio de subtítulos sin recargar el vídeo, el cambio automático de fuente cuando la TV no admite 4K y el envío con el dispositivo bloqueado durante periodos cortos. En envíos largos con el dispositivo bloqueado, el vídeo podía detenerse a los pocos minutos; la corrección se ha comprobado en el simulador y está pendiente de confirmar en un iPhone. Desde el simulador de iOS se han comprobado la reproducción en 4K por Google Cast y DLNA, el cambio de audio por Google Cast y el paso de DLNA a Google Cast.
+- **Vídeo:** no se recodifica; la TV debe admitir el códec y la resolución. Por DLNA, también el audio.
+- **4K:** los archivos más grandes pueden necesitar unos 100 Mbps en la red local.
+- **Subtítulos:** solo de texto. No se envían los PGS o VobSub, los integrados en MP4 ni los de HLS.
+- **Color y tamaño de los subtítulos:** Google Cast y AirPlay los respetan; por DLNA depende de la TV.
+
+<details>
+<summary><b>Estado de las pruebas</b></summary>
+
+- **En iPhone, con TV físicas:** envío y subtítulos por los tres protocolos, controles en la pantalla de bloqueo y, por Google Cast, cambio automático de fuente si la TV no admite 4K.
+- **En el simulador:** 4K por Google Cast y DLNA, cambio de audio y paso de DLNA a Google Cast.
+- **Pendiente de confirmar en iPhone:** envíos largos con el dispositivo bloqueado.
+- **Limitación conocida:** cambiar los subtítulos recarga el vídeo en la misma posición por DLNA; por Google Cast, solo tras once cambios en un mismo envío.
+
+</details>
 
 ### Hoja de ruta
 
