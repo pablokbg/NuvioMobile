@@ -15,6 +15,8 @@ internal val AppIconOption.labelResource: StringResource
         AppIconOption.COPPER -> Res.string.settings_appearance_app_icon_copper
         AppIconOption.GRAPHITE -> Res.string.settings_appearance_app_icon_graphite
         AppIconOption.BATMAN -> Res.string.settings_appearance_app_icon_batman
+        AppIconOption.SUPERMAN -> Res.string.settings_appearance_app_icon_superman
+        AppIconOption.HULK -> Res.string.settings_appearance_app_icon_hulk
         AppIconOption.DUNE -> Res.string.settings_appearance_app_icon_dune
         AppIconOption.HARRY_POTTER -> Res.string.settings_appearance_app_icon_harry_potter
         AppIconOption.STAR_WARS -> Res.string.settings_appearance_app_icon_star_wars
@@ -37,6 +39,8 @@ internal val AppIconOption.previewResource: DrawableResource
         AppIconOption.COPPER -> Res.drawable.app_icon_copper
         AppIconOption.GRAPHITE -> Res.drawable.app_icon_graphite
         AppIconOption.BATMAN -> Res.drawable.app_icon_batman
+        AppIconOption.SUPERMAN -> Res.drawable.app_icon_superman
+        AppIconOption.HULK -> Res.drawable.app_icon_hulk
         AppIconOption.DUNE -> Res.drawable.app_icon_dune
         AppIconOption.HARRY_POTTER -> Res.drawable.app_icon_harry_potter
         AppIconOption.STAR_WARS -> Res.drawable.app_icon_star_wars
@@ -47,6 +51,8 @@ internal val AppIconOption.wordmarkResource: DrawableResource
     get() = when (this) {
         AppIconOption.ORIGINAL,
         AppIconOption.BATMAN,
+        AppIconOption.SUPERMAN,
+        AppIconOption.HULK,
         AppIconOption.DUNE,
         AppIconOption.HARRY_POTTER,
         AppIconOption.STAR_WARS,

@@ -705,6 +705,8 @@
     <string name="settings_appearance_app_icon_original">Original</string>
     <string name="settings_appearance_app_icon_rose_gold">Rose Gold</string>
     <string name="settings_appearance_app_icon_batman">Batman</string>
+    <string name="settings_appearance_app_icon_superman">Superman</string>
+    <string name="settings_appearance_app_icon_hulk">Hulk</string>
     <string name="settings_appearance_app_icon_dune">Dune</string>
     <string name="settings_appearance_app_icon_harry_potter">Harry Potter</string>
     <string name="settings_appearance_app_icon_star_wars">Star Wars</string>

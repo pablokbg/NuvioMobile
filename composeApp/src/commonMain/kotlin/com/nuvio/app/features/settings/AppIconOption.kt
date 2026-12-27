@@ -47,6 +47,16 @@ internal enum class AppIconOption(
         platformName = "AppIconBatman",
         category = AppIconCategory.THEMED,
     ),
+    SUPERMAN(
+        key = "superman",
+        platformName = "AppIconSuperman",
+        category = AppIconCategory.THEMED,
+    ),
+    HULK(
+        key = "hulk",
+        platformName = "AppIconHulk",
+        category = AppIconCategory.THEMED,
+    ),
     DUNE(
         key = "dune",
         platformName = "AppIconDune",

@@ -24,7 +24,7 @@ class AppIconOptionTest {
     fun catalogueIsSplitIntoColorsAndThemes() {
         val icons = AppIconOption.entries.groupBy(AppIconOption::category)
         assertEquals(7, icons[AppIconCategory.COLORS]?.size)
-        assertEquals(5, icons[AppIconCategory.THEMED]?.size)
+        assertEquals(7, icons[AppIconCategory.THEMED]?.size)
         assertEquals(AppIconOption.entries.size, AppIconOption.entries.distinctBy(AppIconOption::key).size)
     }
 
