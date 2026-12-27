@@ -8,6 +8,8 @@
 
   Este fork solo ofrece soporte para iOS.
 
+  **Proyecto en fase beta.** Las funciones se prueban a medida que se desarrollan, por lo que puede haber errores y cambios entre versiones.
+
   [Descargar](https://github.com/pablokbg/NuvioMobile/releases/latest) · [Instalación](#instalación) · [Compilación](#compilación) · [English](#english)
 
 </div>
@@ -62,9 +64,9 @@
 | Google Cast | ✓ | ✓ | ✓ | ✓ |
 | AirPlay | Experimental | ✓ | Experimental | ✓ |
 
-El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. El estilo se envía con los mecanismos estándar de cada protocolo, por lo que su aspecto final depende del receptor. En DLNA los dibuja la propia TV y algunas ignoran el color y el tamaño; si la TV también ofrece Google Cast o AirPlay, son preferibles para conservar el estilo. La tipografía, la sombra y el redondeo del fondo no se envían. En DLNA, cambiar los subtítulos o su estilo recarga el vídeo en la misma posición. En Google Cast, los subtítulos integrados en un MKV pueden tardar en aparecer, porque se leen completos antes de enviarlos. «Experimental» indica que la función está implementada, pero pendiente de validación.
+El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. El estilo se envía con los mecanismos estándar de cada protocolo, por lo que su aspecto final depende del receptor. En DLNA los dibuja la propia TV y algunas ignoran el color y el tamaño; si la TV también ofrece Google Cast o AirPlay, son preferibles para conservar el estilo. La tipografía, la sombra y el redondeo del fondo no se envían. En DLNA, cambiar los subtítulos o su estilo recarga el vídeo en la misma posición. En Google Cast se cambian sin interrumpir la reproducción; tras once cambios en un mismo envío, el siguiente recarga el vídeo. «Experimental» indica que la función está implementada, pero pendiente de validación.
 
-> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por los tres protocolos y los controles en la pantalla de bloqueo. El cambio de color de los subtítulos se ha comprobado en pantalla por Google Cast y AirPlay.
+> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por los tres protocolos y los controles en la pantalla de bloqueo. El cambio de color de los subtítulos se ha comprobado en pantalla por Google Cast y AirPlay. El cambio de idioma y de tamaño sin recargar el vídeo se ha comprobado en pantalla por Google Cast, enviando desde el simulador de iOS.
 
 ### Hoja de ruta
 
@@ -98,7 +100,7 @@ cd NuvioMobile
 
 ## English
 
-Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting over DLNA/UPnP, Google Cast and AirPlay. Only iOS is supported. See the compatibility table above for supported containers. Casting and subtitles over the three protocols have been checked on iPhone with physical receivers. Subtitle style follows the app settings while casting; some DLNA receivers ignore colour and size. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
+Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting over DLNA/UPnP, Google Cast and AirPlay. Only iOS is supported. The project is in beta: features are tested as they are developed. See the compatibility table above for supported containers. Casting and subtitles over the three protocols have been checked on iPhone with physical receivers. Subtitle style follows the app settings while casting; some DLNA receivers ignore colour and size. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
 
 ## Licencia y créditos
 
