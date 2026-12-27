@@ -33,18 +33,17 @@
 | Protocolo | MP4 | MKV | HLS | Subtítulos |
 |---|:---:|:---:|:---:|:---:|
 | DLNA / UPnP | ✓ | ✓ | – | ✓ |
-| Google Cast | ✓ | ✓ | ✓ | Experimental |
+| Google Cast | ✓ | ✓ | ✓ | ✓ |
 | AirPlay | Experimental | ✓ | Experimental | ✓ |
 
-El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. El estilo se envía con los mecanismos estándar de cada protocolo, por lo que su aspecto final depende del receptor; la tipografía, la sombra y el redondeo del fondo no se envían. En DLNA, cambiar los subtítulos o su estilo recarga el vídeo en la misma posición. «Experimental» indica que la función está implementada, pero pendiente de validación.
+El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. El estilo se envía con los mecanismos estándar de cada protocolo, por lo que su aspecto final depende del receptor. En DLNA los dibuja la propia TV y algunas ignoran el color y el tamaño; si la TV también ofrece Google Cast o AirPlay, son preferibles para conservar el estilo. La tipografía, la sombra y el redondeo del fondo no se envían. En DLNA, cambiar los subtítulos o su estilo recarga el vídeo en la misma posición. «Experimental» indica que la función está implementada, pero pendiente de validación.
 
-> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por DLNA y AirPlay y los controles en la pantalla de bloqueo. Los cambios de estilo se han enviado por DLNA a un receptor físico desde el simulador de iOS. Queda pendiente confirmar el aspecto de los subtítulos en la pantalla del receptor.
+> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por DLNA y AirPlay y los controles en la pantalla de bloqueo. El estilo de los subtítulos se ha comprobado en pantalla por AirPlay. Desde el simulador de iOS, un receptor físico de Google Cast ha aceptado los subtítulos y sus cambios de estilo; queda pendiente confirmar su aspecto en pantalla.
 
 ### Hoja de ruta
 
 - Validación de audio TrueHD.
-- Validación de los subtítulos en Google Cast.
-- Validación del estilo de los subtítulos en Google Cast y AirPlay.
+- Validación en pantalla de los subtítulos y su estilo en Google Cast.
 
 ## Instalación
 
