@@ -676,7 +676,7 @@
 			baseConfigurationReference = AB744E8C0BB501AA14BAC445 /* Pods-iosApp.release.xcconfig */;
 			buildSettings = {
 				ARCHS = arm64;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconArcticBlue AppIconEmerald AppIconRoseGold AppIconCopper AppIconGraphite AppIconGold";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconArcticBlue AppIconEmerald AppIconRoseGold AppIconCopper AppIconGraphite AppIconGold AppIconBatman AppIconDune AppIconHarryPotter AppIconStarWars AppIconLordOfTheRings";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
@@ -714,7 +714,7 @@
 			baseConfigurationReference = 70820AEE867485598F9D9771 /* Pods-iosApp.debug.xcconfig */;
 			buildSettings = {
 				ARCHS = arm64;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconArcticBlue AppIconEmerald AppIconRoseGold AppIconCopper AppIconGraphite AppIconGold";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconArcticBlue AppIconEmerald AppIconRoseGold AppIconCopper AppIconGraphite AppIconGold AppIconBatman AppIconDune AppIconHarryPotter AppIconStarWars AppIconLordOfTheRings";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;

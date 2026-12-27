@@ -27,7 +27,8 @@ class AppIconRepositoryTest {
 
     @Test
     fun selectedIconsRestoreWhenThePlatformReportsOriginal() = runTest {
-        for (icon in AppIconOption.entries.drop(1) + AppIconOption.ORIGINAL) {
+        val icons = AppIconOption.entries.filter { it.category == AppIconCategory.COLORS }
+        for (icon in icons.drop(1) + AppIconOption.ORIGINAL) {
             AppIconRepository.select(icon)
             assertEquals(icon.key, AppIconPlatform.loadSelectedIconKey())
             assertTrue(AppIconPlatform.activateIcon(null))

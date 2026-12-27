@@ -14,6 +14,17 @@ internal val AppIconOption.labelResource: StringResource
         AppIconOption.ROSE_GOLD -> Res.string.settings_appearance_app_icon_rose_gold
         AppIconOption.COPPER -> Res.string.settings_appearance_app_icon_copper
         AppIconOption.GRAPHITE -> Res.string.settings_appearance_app_icon_graphite
+        AppIconOption.BATMAN -> Res.string.settings_appearance_app_icon_batman
+        AppIconOption.DUNE -> Res.string.settings_appearance_app_icon_dune
+        AppIconOption.HARRY_POTTER -> Res.string.settings_appearance_app_icon_harry_potter
+        AppIconOption.STAR_WARS -> Res.string.settings_appearance_app_icon_star_wars
+        AppIconOption.LORD_OF_THE_RINGS -> Res.string.settings_appearance_app_icon_lord_of_the_rings
+    }
+
+internal val AppIconCategory.labelResource: StringResource
+    get() = when (this) {
+        AppIconCategory.COLORS -> Res.string.settings_appearance_app_icon_section_colors
+        AppIconCategory.THEMED -> Res.string.settings_appearance_app_icon_section_themed
     }
 
 internal val AppIconOption.previewResource: DrawableResource
@@ -25,11 +36,22 @@ internal val AppIconOption.previewResource: DrawableResource
         AppIconOption.ROSE_GOLD -> Res.drawable.app_icon_rose_gold
         AppIconOption.COPPER -> Res.drawable.app_icon_copper
         AppIconOption.GRAPHITE -> Res.drawable.app_icon_graphite
+        AppIconOption.BATMAN -> Res.drawable.app_icon_batman
+        AppIconOption.DUNE -> Res.drawable.app_icon_dune
+        AppIconOption.HARRY_POTTER -> Res.drawable.app_icon_harry_potter
+        AppIconOption.STAR_WARS -> Res.drawable.app_icon_star_wars
+        AppIconOption.LORD_OF_THE_RINGS -> Res.drawable.app_icon_lord_of_the_rings
     }
 
 internal val AppIconOption.wordmarkResource: DrawableResource
     get() = when (this) {
-        AppIconOption.ORIGINAL -> Res.drawable.app_logo_wordmark_original
+        AppIconOption.ORIGINAL,
+        AppIconOption.BATMAN,
+        AppIconOption.DUNE,
+        AppIconOption.HARRY_POTTER,
+        AppIconOption.STAR_WARS,
+        AppIconOption.LORD_OF_THE_RINGS,
+        -> Res.drawable.app_logo_wordmark_original
         AppIconOption.GOLD -> Res.drawable.app_logo_wordmark_gold
         AppIconOption.ARCTIC_BLUE -> Res.drawable.app_logo_wordmark_arctic_blue
         AppIconOption.EMERALD -> Res.drawable.app_logo_wordmark_emerald

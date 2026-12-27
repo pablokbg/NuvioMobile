@@ -704,6 +704,13 @@
     <string name="settings_appearance_app_icon_graphite">Graphite</string>
     <string name="settings_appearance_app_icon_original">Original</string>
     <string name="settings_appearance_app_icon_rose_gold">Rose Gold</string>
+    <string name="settings_appearance_app_icon_batman">Batman</string>
+    <string name="settings_appearance_app_icon_dune">Dune</string>
+    <string name="settings_appearance_app_icon_harry_potter">Harry Potter</string>
+    <string name="settings_appearance_app_icon_star_wars">Star Wars</string>
+    <string name="settings_appearance_app_icon_lord_of_the_rings">The Lord of the Rings</string>
+    <string name="settings_appearance_app_icon_section_colors">Colors</string>
+    <string name="settings_appearance_app_icon_section_themed">Themed</string>
     <string name="settings_appearance_app_icon_sheet_title">Choose App Icon</string>
     <string name="settings_appearance_app_language">App Language</string>
     <string name="settings_appearance_app_language_device">Device language</string>

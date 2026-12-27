@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.isIos
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioStatusModal
@@ -184,8 +186,9 @@ private fun AppIconPickerContent(
         MemberAccessRepository.access
     }.collectAsStateWithLifecycle()
     val icons = AppIconOption.entries.filter { icon ->
-        icon == state.selected || icon.entitlement?.let(access.entitlements::includes) ?: true
-    }
+        (isIos || icon.category == AppIconCategory.COLORS) &&
+            (icon == state.selected || icon.entitlement?.let(access.entitlements::includes) ?: true)
+    }.groupBy(AppIconOption::category)
     val horizontalPadding = if (columns == 4) tokens.spacing.dialogPadding else tokens.spacing.screenHorizontal
     Column(
         modifier = modifier
@@ -217,26 +220,51 @@ private fun AppIconPickerContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            icons.chunked(columns).forEach { rowIcons ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    rowIcons.forEach { icon ->
-                        AppIconChoice(
-                            icon = icon,
-                            selected = state.selected == icon,
-                            pending = state.pending == icon,
-                            enabled = state.pending == null,
-                            onClick = { onSelected(icon) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    repeat(columns - rowIcons.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
+        icons.forEach { (category, categoryIcons) ->
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+                text = stringResource(category.labelResource),
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                color = tokens.colors.textSecondary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            AppIconGrid(
+                icons = categoryIcons,
+                columns = columns,
+                state = state,
+                onSelected = onSelected,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppIconGrid(
+    icons: List<AppIconOption>,
+    columns: Int,
+    state: AppIconSettingsState,
+    onSelected: (AppIconOption) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        icons.chunked(columns).forEach { rowIcons ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                rowIcons.forEach { icon ->
+                    AppIconChoice(
+                        icon = icon,
+                        selected = state.selected == icon,
+                        pending = state.pending == icon,
+                        enabled = state.pending == null,
+                        onClick = { onSelected(icon) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(columns - rowIcons.size) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
