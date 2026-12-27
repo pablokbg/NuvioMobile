@@ -654,11 +654,13 @@ final class MPVPlayerViewController: UIViewController, NowPlayingOwner {
 
     func pauseBackgroundPlayback() {
         pausePlayback()
-        setStringProperty("vid", "no")
+        metalLayer.nuvioPiPConsumesVideo = true
     }
 
     func restoreBackgroundVideo() {
-        setStringProperty("vid", "auto")
+        metalLayer.nuvioPiPConsumesVideo = false
+        guard isFileLoaded else { return }
+        command("seek", args: ["0", "relative+exact"], checkForErrors: false)
     }
 
     @objc private func enterForeground() {
