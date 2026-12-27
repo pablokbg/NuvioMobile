@@ -40,6 +40,27 @@
   </tr>
 </table>
 
+## Iconos de la aplicación
+
+El icono se cambia en **Perfil → Apariencia → Icono de la app**. A los colores de la aplicación original se suma una sección de iconos temáticos:
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="./Docs/icons/batman.png" alt="Icono Batman" width="96" height="96" /><br />Batman</td>
+    <td align="center"><img src="./Docs/icons/superman.png" alt="Icono Superman" width="96" height="96" /><br />Superman</td>
+    <td align="center"><img src="./Docs/icons/hulk.png" alt="Icono Hulk" width="96" height="96" /><br />Hulk</td>
+    <td align="center"><img src="./Docs/icons/dune.png" alt="Icono Dune" width="96" height="96" /><br />Dune</td>
+  </tr>
+</table>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="./Docs/icons/harry-potter.png" alt="Icono Harry Potter" width="96" height="96" /><br />Harry Potter</td>
+    <td align="center"><img src="./Docs/icons/star-wars.png" alt="Icono Star Wars" width="96" height="96" /><br />Star Wars</td>
+    <td align="center"><img src="./Docs/icons/lord-of-the-rings.png" alt="Icono El Señor de los Anillos" width="96" height="96" /><br />El Señor de los Anillos</td>
+  </tr>
+</table>
+
 ## Características
 
 - Detección automática de receptores en la red local.
@@ -58,6 +79,7 @@
 - Envío en segundo plano y con el dispositivo bloqueado, con controles en la pantalla de bloqueo aunque se cierre el reproductor.
 - Recuperación automática del envío en el mismo minuto si se interrumpe la conexión con el receptor durante menos de tres minutos.
 - Notificación de errores de conexión, formato y reproducción.
+- Selector de icono con secciones de colores y temáticas.
 
 ## Compatibilidad
 
@@ -110,5 +132,7 @@ Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on 
 Distribuido bajo licencia [GPL-3.0](./LICENSE). Nuvio, su nombre y su logotipo pertenecen a [NuvioMedia](https://github.com/NuvioMedia/NuvioMobile).
 
 Las capturas se han realizado en el simulador de iOS con un receptor de demostración. Muestran material adaptado de *Sintel*, *Tears of Steel* y *Big Buck Bunny* ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)) y de *Spring*, *Cosmos Laundromat* y *Charge* ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), © Blender Foundation / Blender Studio.
+
+Los iconos temáticos son diseños no oficiales inspirados en los colores de cada título. Los nombres mencionados son marcas de sus respectivos propietarios, sin relación con este proyecto.
 
 Nuvio no aloja ni distribuye contenido. Consulta el [aviso legal](https://nuvioapp.space/legal).
