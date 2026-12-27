@@ -1,0 +1,26 @@
+import Foundation
+
+struct DlnaClock {
+    private static let longestStepMs: Int64 = 5_000
+    private static let stepsToTrust = 2
+    private static let freshness: TimeInterval = 3
+
+    private var last: Int64?
+    private var steps = 0
+    private var movedAt: TimeInterval = 0
+
+    mutating func observe(_ positionMs: Int64, at now: TimeInterval) {
+        defer { last = positionMs }
+        guard let last, positionMs != last else { return }
+        guard positionMs > last, positionMs - last <= Self.longestStepMs else {
+            steps = 0
+            return
+        }
+        steps = now - movedAt < Self.freshness ? steps + 1 : 1
+        movedAt = now
+    }
+
+    func isMoving(at now: TimeInterval) -> Bool {
+        steps >= Self.stepsToTrust && now - movedAt < Self.freshness
+    }
+}

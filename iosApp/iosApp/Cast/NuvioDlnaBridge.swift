@@ -81,6 +81,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var answeredAt: TimeInterval = 0
     private var playedMs: Int64 = 0
     private var stall = CastStall()
+    private var clock = DlnaClock()
     private var hasReportedSlowness = false
     private var proxy: CastHttpProxy?
 
@@ -405,6 +406,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         loadingSince = ProcessInfo.processInfo.systemUptime
         answeredAt = loadingSince
         stall.reset()
+        clock = DlnaClock()
         pendingSeek = positionMs > 0 ? DlnaSeek(positionMs: positionMs) : nil
         isSeeking = false
         notifyChanged()
@@ -717,6 +719,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     guard self.casting, self.loadId == current, self.hasPlayed, let info else { return }
                     let reported = self.extractTag(info, "RelTime")
                     let position = self.parseTime(reported)
+                    self.clock.observe(position, at: ProcessInfo.processInfo.systemUptime)
                     if !self.isSeeking, self.pendingSeek?.hasLanded(at: reported?.contains(":") == true ? position : nil) == true {
                         self.pendingSeek = nil
                     }
@@ -743,8 +746,10 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                         self.reject()
                         return
                     }
-                    self.playing = state == "PLAYING"
-                    self.buffering = state.hasSuffix("TRANSITIONING")
+                    let isTransitioning = state.hasSuffix("TRANSITIONING")
+                    let isMoving = isTransitioning && self.clock.isMoving(at: now)
+                    self.playing = state == "PLAYING" || isMoving
+                    self.buffering = isTransitioning && !isMoving
                     self.hasPlayed = self.hasPlayed || self.playing
                     if isSecond {
                         if self.playing { self.playedMs += 1000 }
