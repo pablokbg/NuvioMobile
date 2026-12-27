@@ -94,7 +94,7 @@ final class CastSubtitleTests: XCTestCase {
             XCTAssertEqual(cues, [CastSubtitleCue(startMs: 1_500, endMs: 2_500, text: "a")])
             answered.fulfill()
         }
-        subtitles.all { cues in
+        subtitles.overlapping(startMs: 0, endMs: .max) { cues in
             XCTAssertEqual(cues.count, 2)
             answered.fulfill()
         }

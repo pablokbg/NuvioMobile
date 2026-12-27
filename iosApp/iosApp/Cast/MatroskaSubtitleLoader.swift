@@ -7,7 +7,6 @@ final class MatroskaSubtitleLoader {
     private static let openingConnections = 16
     private static let steadyConnections = 8
     private static let openingTime: TimeInterval = 10
-    private static let leadMs: Int64 = 30_000
 
     private var headers: [String: String]
     private let session: URLSession
@@ -27,7 +26,7 @@ final class MatroskaSubtitleLoader {
 
     func load(
         _ choice: CastSubtitleChoice,
-        startMs: Int64,
+        queue: MatroskaSubtitleQueue,
         onIndexed: ([Int64]) -> Void,
         onCue: @escaping (CastSubtitleCue?, Int64) -> Void
     ) async {
@@ -35,17 +34,16 @@ final class MatroskaSubtitleLoader {
               let track = MatroskaSubtitleIndex.choose(header.tracks, index: choice.trackIndex, language: choice.language),
               let points = await points(track, header), !points.isEmpty else { return }
         onIndexed(points.map(\.startMs))
-        let first = points.firstIndex { $0.startMs >= startMs - Self.leadMs } ?? 0
-        let ordered = Array(points[first...] + points[..<first])
+        queue.fill(points)
         await withTaskGroup(of: Void.self) { group in
             let opening = Date(timeIntervalSinceNow: Self.openingTime)
             var active = 0
-            for point in ordered {
+            while true {
                 while active >= (Date() < opening ? Self.openingConnections : Self.steadyConnections) {
                     await group.next()
                     active -= 1
                 }
-                if Task.isCancelled { break }
+                guard !Task.isCancelled, let point = queue.next() else { break }
                 active += 1
                 group.addTask { [self] in
                     onCue(await cue(point, track, header.timescale), point.startMs)

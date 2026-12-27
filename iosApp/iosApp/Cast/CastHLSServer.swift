@@ -3,6 +3,11 @@ import Network
 import Security
 
 final class CastHLSServer {
+    private struct Slot {
+        let subtitles: CastSubtitles?
+        let style: CastSubtitleStyle
+    }
+
     static let subtitleSlots = 12
     private static let segmentsAhead = 3
     private static let segmentsKept = 6
@@ -12,10 +17,9 @@ final class CastHLSServer {
     private let queue = DispatchQueue(label: "com.nuvio.cast.hls-server")
     private let production = DispatchQueue(label: "com.nuvio.cast.hls-production", qos: .userInitiated)
     private let remuxer: CastRemuxer
-    private let subtitles: CastSubtitles?
-    private let listsSubtitles: Bool
-    private var subtitleStyles: [CastSubtitleStyle]
-    private var styleChanges = 0
+    private var listsSubtitles: Bool
+    private var slots: [Slot]
+    private var slotChanges = 0
     private let access: CastServerAccess
     private let localAddress: String
     private let token: String
@@ -36,9 +40,8 @@ final class CastHLSServer {
     ) {
         guard let token = CastMediaServer.randomToken() else { return nil }
         self.remuxer = remuxer
-        self.subtitles = subtitles
         self.listsSubtitles = listsSubtitles
-        subtitleStyles = Array(repeating: subtitleStyle, count: Self.subtitleSlots)
+        slots = Array(repeating: Slot(subtitles: subtitles, style: subtitleStyle), count: Self.subtitleSlots)
         self.access = access
         self.localAddress = localAddress
         self.token = token
@@ -74,17 +77,30 @@ final class CastHLSServer {
 
     func restyle(_ style: CastSubtitleStyle) -> Int {
         queue.sync {
-            styleChanges += 1
-            let slot = styleChanges % Self.subtitleSlots
-            subtitleStyles[slot] = style
+            let subtitles = slots[slotChanges % Self.subtitleSlots].subtitles
+            slotChanges += 1
+            let slot = slotChanges % Self.subtitleSlots
+            slots[slot] = Slot(subtitles: subtitles, style: style)
             return slot
         }
     }
 
+    func replaceSubtitles(_ subtitles: CastSubtitles) -> Int? {
+        queue.sync {
+            guard listsSubtitles, slotChanges + 1 < Self.subtitleSlots else { return nil }
+            slots[slotChanges].subtitles?.cancel()
+            slotChanges += 1
+            slots[slotChanges] = Slot(subtitles: subtitles, style: .standard)
+            return slotChanges
+        }
+    }
+
+    func hideSubtitles() { queue.sync { listsSubtitles = false } }
+
     func stop() {
         remuxer.cancel()
-        subtitles?.cancel()
         queue.async { [self] in
+            slots.forEach { $0.subtitles?.cancel() }
             listener?.cancel()
             listener = nil
             target = nil
@@ -157,23 +173,25 @@ final class CastHLSServer {
             respond(connection, "200 OK", "application/vnd.apple.mpegurl", Data(remuxer.plan.mediaPlaylist.utf8))
         case "init.mp4":
             respond(connection, "200 OK", "video/mp4", remuxer.initialization)
-        case "subtitles.vtt" where subtitles != nil:
-            subtitles?.all { [weak self] in self?.respond(connection, $0, .standard) }
         case let name where name.hasPrefix("subtitles") && name.hasSuffix(".m3u8"):
-            guard subtitles != nil, let slot = slot(name.dropFirst(9).dropLast(5)) else {
+            guard listsSubtitles, let slot = slot(name.dropFirst(9).dropLast(5)) else {
                 respond(connection, "404 Not Found")
                 return
             }
             respond(connection, "200 OK", "application/vnd.apple.mpegurl", Data(remuxer.plan.subtitlePlaylist(slot: slot).utf8))
         case let name where name.hasSuffix(".vtt"):
             let parts = name.dropLast(4).split(separator: "-")
-            guard let subtitles, parts.count == 2, let slot = slot(parts[0]),
+            guard listsSubtitles, parts.count == 2, let slot = slot(parts[0]),
                   let index = Int(parts[1]), (0..<remuxer.plan.count).contains(index) else {
                 respond(connection, "404 Not Found")
                 return
             }
             let span = remuxer.plan.milliseconds(of: index)
-            let style = subtitleStyles[slot]
+            let style = slots[slot].style
+            guard let subtitles = slots[slot].subtitles else {
+                respond(connection, [], style)
+                return
+            }
             subtitles.overlapping(startMs: span.start, endMs: span.end) { [weak self] in
                 self?.respond(connection, $0, style)
             }
@@ -187,12 +205,13 @@ final class CastHLSServer {
     }
 
     private var masterPlaylist: String {
-        guard listsSubtitles, let subtitles else { return remuxer.masterPlaylist }
-        return CastInitialization.addingSubtitles(to: remuxer.masterPlaylist, language: subtitles.language, slots: Self.subtitleSlots)
+        guard listsSubtitles else { return remuxer.masterPlaylist }
+        let language = slots[0].subtitles?.language ?? "und"
+        return CastInitialization.addingSubtitles(to: remuxer.masterPlaylist, language: language, slots: Self.subtitleSlots)
     }
 
     private func slot(_ value: Substring) -> Int? {
-        Int(value).flatMap { subtitleStyles.indices.contains($0) ? $0 : nil }
+        Int(value).flatMap { slots.indices.contains($0) ? $0 : nil }
     }
 
     private func respond(_ connection: NWConnection, _ cues: [CastSubtitleCue], _ style: CastSubtitleStyle) {

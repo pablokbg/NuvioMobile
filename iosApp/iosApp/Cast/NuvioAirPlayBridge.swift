@@ -160,7 +160,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
                 headersJson: headersJson,
                 audio: CastAudioChoice(index: Int(audioTrackIndex), language: audioLanguage),
                 subtitles: subtitles,
-                listsSubtitles: true,
+                listsSubtitles: subtitles != nil,
                 subtitleStyle: openingStyle,
                 access: CastLocalNetwork.wifi().map(CastServerAccess.network),
                 alwaysConverts: true

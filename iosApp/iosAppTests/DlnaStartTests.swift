@@ -30,6 +30,19 @@ final class DlnaStartTests: XCTestCase {
         XCTAssertEqual(CastSubtitleBatch.covered(pending: [], around: 100), CastSubtitleBatch.everything)
     }
 
+    func testReadsSubtitlesFromTheViewedPosition() {
+        let queue = MatroskaSubtitleQueue(startMs: 100_000)
+        queue.fill([0, 60_000, 80_000, 200_000, 900_000].map {
+            MatroskaSubtitlePoint(startMs: $0, durationMs: nil, cluster: 0, offset: 0)
+        })
+        XCTAssertEqual(queue.next()?.startMs, 80_000)
+        queue.focus(910_000)
+        XCTAssertEqual(queue.next()?.startMs, 900_000)
+        XCTAssertEqual(queue.next()?.startMs, 0)
+        queue.focus(60_000)
+        XCTAssertEqual([queue.next(), queue.next(), queue.next()].map { $0?.startMs }, [60_000, 200_000, nil])
+    }
+
     func testDeliversFinishedSubtitlesAtOnce() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).srt")
         try Data("1\n00:00:01,000 --> 00:00:02,000\nHola\n".utf8).write(to: file)

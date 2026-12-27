@@ -4,7 +4,6 @@ struct CastReceiverMedia {
     let url: URL
     let contentType: String
     let isConverted: Bool
-    var subtitlesURL: URL?
 }
 
 final class CastReceiverSource {
@@ -77,14 +76,7 @@ final class CastReceiverSource {
                 self.server = server
                 server.start { value in
                     deliver(value.flatMap(URL.init(string:)).map { address in
-                        CastReceiverMedia(
-                            url: address,
-                            contentType: Self.playlistType,
-                            isConverted: true,
-                            subtitlesURL: subtitles.map { _ in
-                                address.deletingLastPathComponent().appending(path: "subtitles.vtt")
-                            }
-                        )
+                        CastReceiverMedia(url: address, contentType: Self.playlistType, isConverted: true)
                     })
                 }
             }
@@ -92,6 +84,10 @@ final class CastReceiverSource {
     }
 
     func restyle(_ style: CastSubtitleStyle) -> Int? { server?.restyle(style) }
+
+    func replaceSubtitles(_ subtitles: CastSubtitles) -> Int? { server?.replaceSubtitles(subtitles) }
+
+    func hideSubtitles() { server?.hideSubtitles() }
 
     func stop() {
         generation += 1

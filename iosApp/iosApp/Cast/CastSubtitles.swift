@@ -34,6 +34,7 @@ final class CastSubtitles {
     let language: String
     private let choice: CastSubtitleChoice
     private let queue = DispatchQueue(label: "com.nuvio.cast.subtitles")
+    private let reading: MatroskaSubtitleQueue
     private let onUnavailable: () -> Void
     private var cues: [CastSubtitleCue] = []
     private var pending: [Int64]?
@@ -52,6 +53,8 @@ final class CastSubtitles {
         self.choice = choice
         language = choice.language ?? "und"
         self.onUnavailable = onUnavailable
+        let reading = MatroskaSubtitleQueue(startMs: startMs - choice.delayMs)
+        self.reading = reading
         task = Task { [weak self] in
             if let url = choice.url {
                 let data = try? await Self.download(url)
@@ -59,7 +62,7 @@ final class CastSubtitles {
             } else if let url = URL(string: videoURL) {
                 await MatroskaSubtitleLoader(url: url, headers: headers).load(
                     choice,
-                    startMs: startMs - choice.delayMs,
+                    queue: reading,
                     onIndexed: { self?.indexed($0) },
                     onCue: { self?.loaded($0, at: $1) }
                 )
@@ -94,11 +97,8 @@ final class CastSubtitles {
         queue.asyncAfter(deadline: deadline) { [weak self] in self?.answerBatches() }
     }
 
-    func all(_ completion: @escaping ([CastSubtitleCue]) -> Void) {
-        overlapping(startMs: 0, endMs: .max, completion)
-    }
-
     func overlapping(startMs: Int64, endMs: Int64, _ completion: @escaping ([CastSubtitleCue]) -> Void) {
+        reading.focus(startMs - choice.delayMs)
         queue.async { [self] in
             waiters.append(Waiter(startMs: startMs, endMs: endMs, completion: completion))
             answer()
