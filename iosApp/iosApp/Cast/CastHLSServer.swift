@@ -110,6 +110,8 @@ final class CastHLSServer {
 
     var isTooSlow: Bool { queue.sync { delivery.isTooSlow(now: ProcessInfo.processInfo.systemUptime) } }
 
+    func startMs(near positionMs: Int64) -> Int64 { remuxer.plan.startMs(near: positionMs) }
+
     var receiverBitsPerSecond: Int64 {
         queue.sync { delivery.bitsPerSecond(now: ProcessInfo.processInfo.systemUptime) }
     }

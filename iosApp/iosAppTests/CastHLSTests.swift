@@ -34,6 +34,15 @@ final class CastHLSTests: XCTestCase {
         XCTAssertFalse(CastRemuxer.canPlay(AV_CODEC_ID_MPEG2VIDEO))
     }
 
+    func testStartsAtTheBeginningOfASegment() throws {
+        let plan = try XCTUnwrap(HLSSegmentPlan(keyframes: [0, 4, 8, 40].map { $0 * second }, end: 50 * second))
+        XCTAssertEqual(plan.startMs(near: 0), 0)
+        XCTAssertEqual(plan.startMs(near: 2_000), 200)
+        XCTAssertEqual(plan.startMs(near: 7_900), 4_200)
+        XCTAssertEqual(plan.startMs(near: 8_000), 8_200)
+        XCTAssertEqual(plan.startMs(near: 30_000), 30_000)
+    }
+
     func testRejectsUnusableIndexes() {
         XCTAssertNil(HLSSegmentPlan(keyframes: [], end: 10 * second))
         XCTAssertNil(HLSSegmentPlan(keyframes: [0], end: 61 * second))

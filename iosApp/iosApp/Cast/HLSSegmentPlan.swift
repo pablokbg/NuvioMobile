@@ -6,6 +6,8 @@ struct HLSSegmentPlan: Equatable {
     private static let usualLength = 4 * timescale
     private static let segmentBits: Int64 = 100_000_000
     private static let maximumLength = 60 * timescale
+    private static let startMarginMs: Int64 = 200
+    private static let maximumRewindMs: Int64 = 12_000
 
     let starts: [Int64]
     let end: Int64
@@ -40,6 +42,12 @@ struct HLSSegmentPlan: Equatable {
     func index(atMs positionMs: Int64) -> Int {
         let time = max(0, positionMs) * Self.timescale / 1000
         return max(0, (starts.firstIndex { $0 > time } ?? count) - 1)
+    }
+
+    func startMs(near positionMs: Int64) -> Int64 {
+        guard positionMs > 0 else { return 0 }
+        let start = milliseconds(of: index(atMs: positionMs)).start + Self.startMarginMs
+        return positionMs - start > Self.maximumRewindMs ? positionMs : start
     }
 
     func milliseconds(of index: Int) -> (start: Int64, end: Int64) {

@@ -279,7 +279,10 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         }
         if listsSubtitles { infoBuilder.textTrackStyle = trackStyle }
 
-        let start = CastStart(positionMs: positionMs, contentType: media.contentType)
+        let start = CastStart(
+            positionMs: media.isConverted ? source.startMs(near: positionMs) : positionMs,
+            contentType: media.contentType
+        )
         let requestBuilder = GCKMediaLoadRequestDataBuilder()
         requestBuilder.mediaInformation = infoBuilder.build()
         requestBuilder.autoplay = true

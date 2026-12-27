@@ -91,6 +91,8 @@ final class CastReceiverSource {
 
     var isTooSlow: Bool { server?.isTooSlow == true }
 
+    func startMs(near positionMs: Int64) -> Int64 { server?.startMs(near: positionMs) ?? positionMs }
+
     var receiverBitsPerSecond: Int64 { server?.receiverBitsPerSecond ?? 0 }
 
     func restyle(_ style: CastSubtitleStyle) -> Int? { server?.restyle(style) }
