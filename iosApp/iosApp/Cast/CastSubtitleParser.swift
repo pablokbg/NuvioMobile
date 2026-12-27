@@ -83,9 +83,10 @@ enum CastSubtitleParser {
 
     private static func milliseconds(_ value: Substring) -> Int64? {
         let parts = value.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".").split(separator: ":")
-        guard (2...3).contains(parts.count), let seconds = Double(parts[parts.count - 1]),
-              let minutes = Int64(parts[parts.count - 2]) else { return nil }
-        let hours = parts.count == 3 ? Int64(parts[0]) : 0
-        return hours.map { ($0 * 60 + minutes) * 60_000 + Int64((seconds * 1000).rounded()) }
+        guard (2...3).contains(parts.count),
+              let seconds = Double(parts[parts.count - 1]), (0..<100_000).contains(seconds),
+              let minutes = Int64(parts[parts.count - 2]), (0..<100_000).contains(minutes),
+              let hours = parts.count == 3 ? Int64(parts[0]) : 0, (0..<10_000).contains(hours) else { return nil }
+        return (hours * 60 + minutes) * 60_000 + Int64((seconds * 1000).rounded())
     }
 }

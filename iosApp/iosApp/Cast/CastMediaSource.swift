@@ -17,9 +17,17 @@ struct CastMediaSource {
         var request = URLRequest(url: url, timeoutInterval: 15)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        session.dataTask(with: request) { _, response, error in
-            let response = response as? HTTPURLResponse
-            if retries > 0, isTemporary(response?.statusCode, error) {
+        Task {
+            var response: HTTPURLResponse?
+            var failure: Error?
+            do {
+                let (stream, answer) = try await session.bytes(for: request)
+                stream.task.cancel()
+                response = answer as? HTTPURLResponse
+            } catch {
+                failure = error
+            }
+            if retries > 0, isTemporary(response?.statusCode, failure) {
                 DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
                     probe(
                         url: url,
@@ -44,7 +52,7 @@ struct CastMediaSource {
                 total: total,
                 contentType: contentType(response, fallback: fallbackType)
             ))
-        }.resume()
+        }
     }
 
     private static func isTemporary(_ statusCode: Int?, _ error: Error?) -> Bool {

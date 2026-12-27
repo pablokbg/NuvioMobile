@@ -48,6 +48,7 @@ struct CastStart {
         remainingSeeks -= 1
         seekTargetMs = positionMs
         isSeeking = true
+        waitingSince = nil
         return .seek(positionMs)
     }
 }

@@ -13,7 +13,9 @@ enum CastInitialization {
         guard let picture = avformat_new_stream(context, nil), let sound = avformat_new_stream(context, nil),
               avcodec_parameters_copy(picture.pointee.codecpar, video) >= 0,
               audio.describe(sound.pointee.codecpar) else { throw CastRemuxError.failed }
-        picture.pointee.codecpar.pointee.codec_tag = tag(video.pointee.codec_id == AV_CODEC_ID_HEVC ? "hvc1" : "avc1")
+        picture.pointee.codecpar.pointee.codec_tag = tag(
+            onlyDolbyVision(video) != nil ? "dvh1" : video.pointee.codec_id == AV_CODEC_ID_HEVC ? "hvc1" : "avc1"
+        )
         sound.pointee.codecpar.pointee.codec_tag = 0
         picture.pointee.time_base = AVRational(num: 1, den: Int32(HLSSegmentPlan.timescale))
         sound.pointee.time_base = AVRational(num: 1, den: Int32(CastAudioConverter.sampleRate))
@@ -22,6 +24,7 @@ enum CastInitialization {
         av_dict_set(&options, "movflags", "frag_custom+empty_moov+default_base_moof", 0)
         av_dict_set(&options, "video_track_timescale", "\(HLSSegmentPlan.timescale)", 0)
         av_dict_set(&options, "use_editlist", "0", 0)
+        if onlyDolbyVision(video) != nil { av_dict_set(&options, "strict", "unofficial", 0) }
         guard avio_open_dyn_buf(&context.pointee.pb) >= 0 else { throw CastRemuxError.failed }
         let status = avformat_write_header(context, &options)
         avio_flush(context.pointee.pb)
@@ -44,13 +47,15 @@ enum CastInitialization {
                   isHEVC: video.pointee.codec_id == AV_CODEC_ID_HEVC
               ) else { throw CastRemuxError.unsupported }
         let size = "\(video.pointee.width)x\(video.pointee.height)"
-        let range = videoRange(transfer(video)).map { ",VIDEO-RANGE=\($0)" } ?? ""
+        let vision = onlyDolbyVision(video)
+        let name = vision.map { String(format: "dvh1.05.%02d", $0) } ?? codec
+        let range = (vision == nil ? videoRange(transfer(video)) : "PQ").map { ",VIDEO-RANGE=\($0)" } ?? ""
         let rate = ",FRAME-RATE=\(framesPerSecond(frameRate))"
         return """
         #EXTM3U
         #EXT-X-VERSION:7
         #EXT-X-INDEPENDENT-SEGMENTS
-        #EXT-X-STREAM-INF:BANDWIDTH=\(bandwidth),RESOLUTION=\(size),CODECS="\(codec),mp4a.40.2"\(range)\(rate)
+        #EXT-X-STREAM-INF:BANDWIDTH=\(bandwidth),RESOLUTION=\(size),CODECS="\(name),mp4a.40.2"\(range)\(rate)
         media.m3u8
 
         """
@@ -67,6 +72,15 @@ enum CastInitialization {
         return playlist.components(separatedBy: "\n").map { line in
             line.hasPrefix("#EXT-X-STREAM-INF:") ? renditions + line + ",SUBTITLES=\"subtitles\"" : line
         }.joined(separator: "\n")
+    }
+
+    private static func onlyDolbyVision(_ video: UnsafeMutablePointer<AVCodecParameters>) -> Int? {
+        guard video.pointee.codec_id == AV_CODEC_ID_HEVC, let entries = video.pointee.coded_side_data else { return nil }
+        for index in 0..<Int(video.pointee.nb_coded_side_data) where entries[index].type == AV_PKT_DATA_DOVI_CONF {
+            guard entries[index].size >= 4, let data = entries[index].data, data[2] == 5 else { return nil }
+            return Int(data[3])
+        }
+        return nil
     }
 
     private static func transfer(_ video: UnsafeMutablePointer<AVCodecParameters>) -> AVColorTransferCharacteristic {

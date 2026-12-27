@@ -5,6 +5,8 @@ final class CastKeepAlive {
     private var player: AVAudioPlayer?
     private var observers: [NSObjectProtocol] = []
     private let audioHold = CastAudioHold()
+    private var isInterrupted = false
+    private var restoreSession: (() -> Void)?
 
     func start() {
         guard Thread.isMainThread else {
@@ -14,8 +16,7 @@ final class CastKeepAlive {
         guard player == nil else { return }
         audioHold.isHeld = true
         VideoRouteSession.keepLocalIfRouted()
-        player = try? AVAudioPlayer(data: Self.silence)
-        player?.numberOfLoops = -1
+        player = Self.makePlayer()
         observers = [
             NotificationCenter.default.addObserver(
                 forName: AVAudioSession.interruptionNotification,
@@ -23,7 +24,16 @@ final class CastKeepAlive {
                 queue: .main
             ) { [weak self] notification in
                 let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-                if type == AVAudioSession.InterruptionType.ended.rawValue { self?.play() }
+                self?.interruptionChanged(isInterrupted: type == AVAudioSession.InterruptionType.began.rawValue)
+            },
+            NotificationCenter.default.addObserver(
+                forName: AVAudioSession.mediaServicesWereResetNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                guard let self, self.player != nil else { return }
+                self.player = Self.makePlayer()
+                self.play()
             },
             NotificationCenter.default.addObserver(
                 forName: UIApplication.willResignActiveNotification,
@@ -40,10 +50,50 @@ final class CastKeepAlive {
         DispatchQueue.main.async { [self] in
             player?.stop()
             player = nil
+            endInterruption()
             audioHold.isHeld = false
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
         }
+    }
+
+    private static func makePlayer() -> AVAudioPlayer? {
+        let player = try? AVAudioPlayer(data: silence)
+        player?.numberOfLoops = -1
+        return player
+    }
+
+    private func interruptionChanged(isInterrupted: Bool) {
+        guard player != nil else { return }
+        guard isInterrupted else {
+            endInterruption()
+            play()
+            return
+        }
+        if !self.isInterrupted {
+            let session = AVAudioSession.sharedInstance()
+            let (category, mode, policy, options) =
+                (session.category, session.mode, session.routeSharingPolicy, session.categoryOptions)
+            restoreSession = { try? session.setCategory(category, mode: mode, policy: policy, options: options) }
+        }
+        self.isInterrupted = true
+        playAlongside()
+    }
+
+    private func endInterruption() {
+        guard isInterrupted else { return }
+        isInterrupted = false
+        restoreSession?()
+        restoreSession = nil
+    }
+
+    private func playAlongside() {
+        guard isInterrupted, player != nil else { return }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, options: .mixWithOthers)
+        try? session.setActive(true)
+        if player?.play() == true { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.playAlongside() }
     }
 
     private func play() {

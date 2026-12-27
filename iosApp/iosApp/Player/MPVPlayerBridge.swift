@@ -1162,6 +1162,9 @@ final class MPVPlayerViewController: UIViewController, NowPlayingOwner {
         guard mpv != nil else { return }
         let changed = (remotePlayback == nil) != (playback == nil)
         remotePlayback = playback
+        if changed {
+            setStringProperty("demuxer-max-bytes", playback == nil ? "150MiB" : "16MiB")
+        }
         let refresh = playback != nil && nowPlayingController.isStale
         syncNowPlayingPlaybackState(isPlaying: isPlayerPlaying, force: changed || refresh)
     }

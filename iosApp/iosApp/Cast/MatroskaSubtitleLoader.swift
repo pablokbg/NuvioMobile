@@ -83,7 +83,8 @@ final class MatroskaSubtitleLoader {
         _ track: MatroskaSubtitleTrack,
         _ timescale: Double
     ) async -> CastSubtitleCue? {
-        for _ in 0..<2 {
+        for attempt in 0..<4 {
+            if attempt > 0 { try? await Task.sleep(nanoseconds: UInt64(attempt) * 500_000_000) }
             guard !Task.isCancelled else { return nil }
             if let (data, _) = await bytes(point.cluster + point.offset, Self.blockBytes) {
                 return MatroskaSubtitleIndex.cue(data, point: point, track: track, timescale: timescale)
@@ -97,8 +98,18 @@ final class MatroskaSubtitleLoader {
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.setValue("bytes=\(start)-\(start + count - 1)", forHTTPHeaderField: "Range")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        guard let (data, response) = try? await session.data(for: request),
-              let http = response as? HTTPURLResponse, http.statusCode == 206 else { return nil }
-        return ([UInt8](data), http.url ?? url)
+        guard let (stream, response) = try? await session.bytes(for: request) else { return nil }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 206 else {
+            stream.task.cancel()
+            return nil
+        }
+        var data: [UInt8] = []
+        data.reserveCapacity(Int(count))
+        do {
+            for try await byte in stream { data.append(byte) }
+        } catch {
+            return nil
+        }
+        return (data, http.url ?? url)
     }
 }

@@ -43,6 +43,26 @@ final class CastStartTests: XCTestCase {
         XCTAssertEqual(advance(&start, 100), .finished)
     }
 
+    func testStallsOnlyAfterRepeatedWaits() {
+        var stall = CastStall()
+        XCTAssertFalse((0...24).contains { stall.advance(isBuffering: true, now: TimeInterval($0)) })
+        XCTAssertTrue(stall.advance(isBuffering: true, now: 25))
+        stall.reset()
+        XCTAssertFalse((100...300).contains { stall.advance(isBuffering: $0 % 10 == 0, now: TimeInterval($0)) })
+        stall.reset()
+        XCTAssertTrue((400...410).contains { stall.advance(isBuffering: true, isSlow: true, now: TimeInterval($0)) })
+    }
+
+    func testDeliveryIsSlowWhenItTakesLongerThanTheVideoItCarries() {
+        var delivery = CastDelivery()
+        delivery.finished(media: 4, wait: 9)
+        XCTAssertFalse(delivery.isTooSlow)
+        delivery.finished(media: 4, wait: 5)
+        XCTAssertTrue(delivery.isTooSlow)
+        (0..<4).forEach { _ in delivery.finished(media: 4, wait: 1) }
+        XCTAssertFalse(delivery.isTooSlow)
+    }
+
     func testTimesOutUnlessPaused() {
         var start = CastStart(positionMs: 0, contentType: "video/mp4")
         XCTAssertEqual(advance(&start, 0, isPlaying: false, now: 0), .wait)

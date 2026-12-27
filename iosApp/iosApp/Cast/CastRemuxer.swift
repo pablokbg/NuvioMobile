@@ -58,10 +58,10 @@ final class CastRemuxer {
         headers: [String: String],
         audio choice: CastAudioChoice,
         always: Bool = false,
-        onCreate: (@escaping () -> Void) -> Void = { _ in }
+        onCreate: (@escaping () -> Void, @escaping () -> Bool) -> Void = { _, _ in }
     ) throws -> CastRemuxer? {
         let interruption = Interruption()
-        onCreate { interruption.cancel() }
+        onCreate({ interruption.cancel() }, { interruption.isCancelled })
         var context = try openInput(url: url, headers: headers, interruption: interruption)
         var isHandedOver = false
         defer { if !isHandedOver { avformat_close_input(&context) } }
@@ -96,7 +96,11 @@ final class CastRemuxer {
             let base = video.pointee.time_base
             let length = Self.duration(input, video)
             guard length > 0,
-                  let plan = HLSSegmentPlan(keyframes: keyframes.map { Self.ticks($0 - origin, base) }, end: length)
+                  let plan = HLSSegmentPlan(
+                      keyframes: keyframes.map { Self.ticks($0 - origin, base) },
+                      end: length,
+                      bandwidth: Self.bandwidth(input, length)
+                  )
             else { throw CastRemuxError.unsupported }
             let converter = try CastAudioConverter(parameters: audio.pointee.codecpar)
             initialization = try CastInitialization.data(video: video.pointee.codecpar, audio: converter)
@@ -123,6 +127,8 @@ final class CastRemuxer {
         av_packet_free(&packet)
         avformat_close_input(&context)
     }
+
+    var isCancelled: Bool { interruption.isCancelled }
 
     func cancel() { interruption.cancel() }
 
@@ -204,8 +210,9 @@ final class CastRemuxer {
                 guard isKeyframe, time >= waitingStart - Self.boundaryTolerance else { return }
                 isWaitingForKeyframe = false
             }
+            guard time >= 0 else { return }
             video.append(.init(
-                presentation: max(0, time),
+                presentation: time,
                 isKeyframe: isKeyframe,
                 data: Data(bytes: bytes, count: Int(packet.pointee.size))
             ))
@@ -282,7 +289,7 @@ final class CastRemuxer {
         if url.lowercased().hasPrefix("http") {
             for (key, value) in [
                 ("rw_timeout", "15000000"), ("reconnect", "1"), ("reconnect_on_network_error", "1"),
-                ("reconnect_delay_max", "5"),
+                ("reconnect_delay_max", "12"), ("reconnect_on_http_error", "429,5xx"),
             ] { av_dict_set(&options, key, value, 0) }
         }
         guard avformat_open_input(&context, url, nil, &options) >= 0 else { throw CastRemuxError.failed }

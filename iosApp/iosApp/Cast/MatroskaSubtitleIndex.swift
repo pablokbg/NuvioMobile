@@ -59,6 +59,8 @@ enum MatroskaSubtitleIndex {
         return Header(tracks: tracks, cuesPosition: start + cues, segmentStart: start, timescale: timescale)
     }
 
+    private static let largestPosition: UInt64 = 1 << 50
+
     static func points(_ bytes: [UInt8], track: UInt64, header: Header) -> [MatroskaSubtitlePoint] {
         guard let cues = EBMLElement.read(bytes, at: 0, limit: bytes.count), cues.id == 0x1C53_BB6B else { return [] }
         return cues.children(bytes).filter { $0.id == 0xBB }.flatMap { point -> [MatroskaSubtitlePoint] in
@@ -67,7 +69,8 @@ enum MatroskaSubtitleIndex {
             return fields.filter { $0.id == 0xB7 }.compactMap { position in
                 guard child(position, 0xF7, bytes)?.unsigned(bytes) == track,
                       let cluster = child(position, 0xF1, bytes)?.unsigned(bytes),
-                      let offset = child(position, 0xF0, bytes)?.unsigned(bytes) else { return nil }
+                      let offset = child(position, 0xF0, bytes)?.unsigned(bytes),
+                      max(cluster, offset) < largestPosition else { return nil }
                 return MatroskaSubtitlePoint(
                     startMs: milliseconds(time, header.timescale),
                     durationMs: child(position, 0xB2, bytes)?.unsigned(bytes).map { milliseconds($0, header.timescale) },
@@ -158,7 +161,7 @@ enum MatroskaSubtitleIndex {
 
     private static func position(ofCuesIn seekHead: EBMLElement, _ bytes: [UInt8]) -> Int64? {
         seekHead.children(bytes).first { child($0, 0x53AB, bytes)?.unsigned(bytes) == 0x1C53_BB6B }
-            .flatMap { child($0, 0x53AC, bytes)?.unsigned(bytes) }.flatMap(Int64.init(exactly:))
+            .flatMap { child($0, 0x53AC, bytes)?.unsigned(bytes) }.flatMap { $0 < largestPosition ? Int64($0) : nil }
     }
 
     private static func child(_ element: EBMLElement, _ id: UInt32, _ bytes: [UInt8]) -> EBMLElement? {
@@ -166,6 +169,7 @@ enum MatroskaSubtitleIndex {
     }
 
     private static func milliseconds(_ ticks: UInt64, _ timescale: Double) -> Int64 {
-        Int64((Double(ticks) * timescale / 1_000_000).rounded())
+        let value = (Double(ticks) * timescale / 1_000_000).rounded()
+        return value.isFinite ? Int64(min(value, 1e12)) : 0
     }
 }

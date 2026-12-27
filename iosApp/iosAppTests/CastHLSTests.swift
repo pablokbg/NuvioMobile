@@ -10,6 +10,22 @@ final class CastHLSTests: XCTestCase {
         XCTAssertEqual(plan.length(2), 3 * second)
     }
 
+    func testHeavyVideoGetsShorterSegments() throws {
+        let keyframes = (0..<20).map { Int64($0) * second }
+        let plan = try XCTUnwrap(HLSSegmentPlan(keyframes: keyframes, end: 20 * second, bandwidth: 97_000_000))
+        XCTAssertEqual(plan.starts.prefix(3), [0, 2 * second, 4 * second])
+        XCTAssertEqual(plan.index(atMs: 0), 0)
+        XCTAssertEqual(plan.index(atMs: 3_999), 1)
+        XCTAssertEqual(plan.index(atMs: 4_000), 2)
+        XCTAssertEqual(plan.index(atMs: 99_000), 9)
+    }
+
+    func testRepeatedTimestampsDoNotCrash() {
+        let samples = [Int64(0), 0, 0].map { FragmentedMP4.VideoSample(presentation: $0, isKeyframe: $0 == 0, data: Data([1])) }
+        let data = FragmentedMP4.segment(sequence: 0, video: samples, videoEnd: second, audio: [], firstAudioFrame: 0)
+        XCTAssertFalse(data.isEmpty)
+    }
+
     func testRejectsUnusableIndexes() {
         XCTAssertNil(HLSSegmentPlan(keyframes: [], end: 10 * second))
         XCTAssertNil(HLSSegmentPlan(keyframes: [0], end: 61 * second))

@@ -38,6 +38,8 @@ private struct CastLoad: Equatable {
 
 final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private static let samePositionMs: Int64 = 10_000
+    private static let replacementTimeout: TimeInterval = 40
+    private static let suspensionLimit: TimeInterval = 30
 
     private weak var listenerRef: CastBridgeListener?
     private var remoteClient: GCKRemoteMediaClient?
@@ -54,6 +56,13 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private var hasRequestedSubtitles = false
     private var loadRequestID: GCKRequestID?
     private var seekRequestID: GCKRequestID?
+    private var stall = CastStall()
+    private var hasReportedSlowness = false
+    private var refreshTimer: Timer?
+    private var nextDevice: GCKDevice?
+    private var hasOwnSession = false
+    private var suspensionTimer: Timer?
+    private var loadCount = 0
 
     private var castContext: GCKCastContext { GCKCastContext.sharedInstance() }
     private var sessionManager: GCKSessionManager { castContext.sessionManager }
@@ -99,7 +108,10 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         discoveryManager.passiveScan = true
     }
 
-    func watchReceivers(enabled: Bool) {}
+    func watchReceivers(enabled: Bool) {
+        guard enabled else { return }
+        discoveryManager.startDiscovery()
+    }
 
     func getDeviceCount() -> Int32 { Int32(discoveryManager.deviceCount) }
     func getDeviceId(at: Int32) -> String { device(at)?.deviceID ?? "" }
@@ -115,13 +127,25 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         for i in 0..<discoveryManager.deviceCount {
             let candidate = discoveryManager.device(at: i)
             if candidate.deviceID == deviceId {
-                sessionManager.startSession(with: candidate)
+                guard sessionManager.currentSession != nil else {
+                    begin(candidate)
+                    return
+                }
+                nextDevice = candidate
+                sessionManager.endSessionAndStopCasting(true)
                 return
             }
         }
+        listenerRef?.onCastFailure(code: CastFailureCode.connection.rawValue)
+    }
+
+    private func begin(_ device: GCKDevice) {
+        guard !sessionManager.startSession(with: device) else { return }
+        listenerRef?.onCastFailure(code: CastFailureCode.connection.rawValue)
     }
 
     func disconnect() {
+        nextDevice = nil
         sessionManager.endSessionAndStopCasting(true)
     }
 
@@ -188,6 +212,9 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             return
         }
         self.load = load
+        loadCount += 1
+        stall.reset()
+        hasReportedSlowness = false
         let metadata = GCKMediaMetadata(metadataType: .movie)
         metadata.setString(title, forKey: kGCKMetadataKeyTitle)
         if !subtitle.isEmpty { metadata.setString(subtitle, forKey: kGCKMetadataKeySubtitle) }
@@ -214,6 +241,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             audio: CastAudioChoice(index: Int(audioTrackIndex), language: audioLanguage),
             subtitles: subtitles,
             listsSubtitles: true,
+            startMs: startPositionMs,
             access: session.device.networkAddress.ipAddress.map(CastServerAccess.host)
         ) { [weak self] media in
             guard let self, let media, let position = self.start?.positionMs else { return }
@@ -359,13 +387,36 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             seekRequestID = request.requestID
         case .finished:
             startTimer?.invalidate()
+            stall.reset()
+            watchPlayback()
             showOpeningSubtitles(client)
             notifyChanged()
         case .timedOut:
+            openWithoutSubtitles = nil
             rejectSource()
         case .wait, .none:
-            break
+            if source.isTooSlow { reportSlowness() }
         }
+    }
+
+    private func watchPlayback() {
+        refreshTimer?.invalidate()
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, self.start?.isPending == false else { return }
+            let isStalled = self.stall.advance(
+                isBuffering: self.getIsBuffering(),
+                isSlow: self.source.isTooSlow,
+                now: ProcessInfo.processInfo.systemUptime
+            )
+            if isStalled { self.reportSlowness() }
+            self.notifyChanged()
+        }
+    }
+
+    private func reportSlowness() {
+        guard !hasReportedSlowness else { return }
+        hasReportedSlowness = true
+        listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
     }
 
     private func seek(_ client: GCKRemoteMediaClient, to positionMs: Int64) -> GCKRequest {
@@ -376,6 +427,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
     private func rejectSource() {
         startTimer?.invalidate()
+        refreshTimer?.invalidate()
         if let retry = openWithoutSubtitles, start?.isPending == true {
             openWithoutSubtitles = nil
             retry(start?.positionMs ?? 0)
@@ -388,6 +440,11 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         let positionMs = start?.isPending == true ? start?.positionMs : lastPositionMs
         start = CastStart(positionMs: positionMs ?? 0, contentType: "")
         notifyChanged()
+        let rejected = loadCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.replacementTimeout) { [weak self] in
+            guard let self, self.loadCount == rejected, self.load == nil, self.start != nil else { return }
+            self.disconnect()
+        }
         DispatchQueue.main.async { [weak self] in
             self?.listenerRef?.onCastFailure(code: CastFailureCode.sourceRejected.rawValue)
         }
@@ -401,23 +458,27 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             start?.positionMs = positionMs
             notifyChanged()
         } else if let client = remoteClient {
+            stall.reset()
+            lastPositionMs = positionMs
             _ = seek(client, to: positionMs)
         }
     }
 
     func isCasting() -> Bool {
-        guard sessionManager.hasConnectedCastSession() else { return false }
+        guard sessionManager.hasConnectedCastSession() || suspensionTimer != nil else { return false }
         return start != nil || remoteClient?.mediaStatus?.mediaInformation != nil
     }
 
     func getPositionMs() -> Int64 {
         if let start, start.isPending { return start.positionMs }
-        guard let client = remoteClient, client.mediaStatus != nil else { return lastPositionMs }
+        guard let client = remoteClient, sessionManager.hasConnectedCastSession(),
+              let state = client.mediaStatus?.playerState, state != .idle, state != .unknown else { return lastPositionMs }
         lastPositionMs = Self.toMs(client.approximateStreamPosition())
         return lastPositionMs
     }
 
     func getDurationMs() -> Int64 {
+        guard start?.isPending != true else { return 0 }
         let duration = remoteClient?.mediaStatus?.mediaInformation?.streamDuration ?? 0
         return Self.toMs(duration)
     }
@@ -454,6 +515,10 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
     private func unbindRemoteClient() {
         startTimer?.invalidate()
+        refreshTimer?.invalidate()
+        suspensionTimer?.invalidate()
+        suspensionTimer = nil
+        loadCount += 1
         source.stop()
         load = nil
         keepAlive.stop()
@@ -467,16 +532,42 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
 extension NuvioCastBridgeImpl: GCKSessionManagerListener {
     func sessionManager(_ sessionManager: GCKSessionManager, didStart session: GCKSession) {
+        hasOwnSession = true
         handleSession(session)
     }
 
+    func sessionManager(
+        _ sessionManager: GCKSessionManager,
+        didSuspend session: GCKSession,
+        with reason: GCKConnectionSuspendReason
+    ) {
+        guard load != nil, suspensionTimer == nil else { return }
+        suspensionTimer = Timer.scheduledTimer(withTimeInterval: Self.suspensionLimit, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.suspensionTimer = nil
+            self.sessionManager.endSession()
+            self.unbindRemoteClient()
+            self.notifyChanged()
+        }
+        notifyChanged()
+    }
+
     func sessionManager(_ sessionManager: GCKSessionManager, didResumeSession session: GCKSession) {
+        suspensionTimer?.invalidate()
+        suspensionTimer = nil
+        guard hasOwnSession else {
+            DispatchQueue.main.async { sessionManager.endSessionAndStopCasting(true) }
+            return
+        }
         handleSession(session)
     }
 
     func sessionManager(_ sessionManager: GCKSessionManager, didEnd session: GCKSession, withError error: Error?) {
         unbindRemoteClient()
         notifyChanged()
+        guard let device = nextDevice else { return }
+        nextDevice = nil
+        DispatchQueue.main.async { [weak self] in self?.begin(device) }
     }
 
     func sessionManager(_ sessionManager: GCKSessionManager, didFailToStart session: GCKSession, withError error: Error) {

@@ -17,7 +17,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
 
     private static let deviceId = "airplay::system"
     private static let routeTimeout: TimeInterval = 20
-    private static let readyTimeout: TimeInterval = 30
+    private static let readyTimeout: TimeInterval = 45
+    private static let replacementTimeout: TimeInterval = 40
     private static let externalTimeout: TimeInterval = 15
     private static let externalLossGrace: TimeInterval = 4
 
@@ -44,6 +45,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private var hasBeenExternal = false
     private var attempt = 0
     private var convert: (() -> Void)?
+    private var stall = CastStall()
+    private var hasReportedSlowness = false
 
     override init() {
         super.init()
@@ -129,6 +132,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         self.startPositionMs = max(0, startPositionMs)
         hasStarted = false
         hasBeenExternal = false
+        stall.reset()
+        hasReportedSlowness = false
         notifyChanged()
         let choice = CastSubtitleChoice(
             url: subtitleUrl,
@@ -162,13 +167,15 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
                 subtitles: subtitles,
                 listsSubtitles: subtitles != nil,
                 subtitleStyle: openingStyle,
+                startMs: startPositionMs,
+                announcesStart: true,
                 access: CastLocalNetwork.wifi().map(CastServerAccess.network),
                 alwaysConverts: true
             ) { [weak self] media in
                 guard let self, self.isCurrent(current, .casting) else { return }
                 guard let media else {
                     guard subtitles != nil, let mediaURL else {
-                        self.fail(.unsupported)
+                        self.reject()
                         return
                     }
                     self.reportMissingSubtitles(current)
@@ -203,7 +210,13 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         observe(player, item, current)
         player.play()
         after(Self.readyTimeout, current) { [weak player] bridge in
-            if let player, bridge.player === player, !bridge.hasStarted { bridge.fail(.playback) }
+            guard let player, bridge.player === player, !bridge.hasStarted else { return }
+            if let convert = bridge.convert {
+                bridge.releasePlayer()
+                convert()
+            } else {
+                bridge.reject()
+            }
         }
     }
 
@@ -218,6 +231,12 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     func pause() { player?.pause() }
 
     func seekTo(positionMs: Int64) {
+        guard hasStarted else {
+            startPositionMs = max(0, positionMs)
+            notifyChanged()
+            return
+        }
+        stall.reset()
         player?.seek(to: CMTime(value: max(0, positionMs), timescale: 1000)) { [weak self] _ in
             DispatchQueue.main.async { self?.notifyChanged() }
         }
@@ -305,12 +324,39 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
                 forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
             ) { [weak self] _ in
                 guard let self, self.isCurrent(current, .casting) else { return }
-                self.fail(.playback)
+                self.reject()
             },
         ]
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(value: 1, timescale: 2), queue: .main
         ) { [weak self] _ in self?.notifyChanged() }
+        watchSpeed(current)
+    }
+
+    private func watchSpeed(_ current: Int) {
+        after(1, current) { bridge in
+            guard bridge.player != nil else { return }
+            let isStalled = bridge.hasStarted && bridge.stall.advance(
+                isBuffering: bridge.getIsBuffering(),
+                isSlow: bridge.source.isTooSlow,
+                now: ProcessInfo.processInfo.systemUptime
+            )
+            if !bridge.hasReportedSlowness, isStalled || (!bridge.hasStarted && bridge.source.isTooSlow) {
+                bridge.hasReportedSlowness = true
+                bridge.listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
+            }
+            bridge.watchSpeed(current)
+        }
+    }
+
+    private func reject() {
+        attempt += 1
+        if hasStarted { startPositionMs = getPositionMs() }
+        hasStarted = false
+        closePlayer()
+        notifyChanged()
+        after(Self.replacementTimeout, attempt) { $0.disconnect() }
+        listenerRef?.onCastFailure(code: CastFailureCode.sourceRejected.rawValue)
     }
 
     private func handleStatus(_ item: AVPlayerItem, _ current: Int) {
@@ -321,7 +367,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
                 convert()
                 return
             }
-            fail(AirPlayMediaSupport.isFormatError(item.error) ? .unsupported : .playback)
+            reject()
             return
         }
         guard item.status == .readyToPlay, !hasStarted else { return }

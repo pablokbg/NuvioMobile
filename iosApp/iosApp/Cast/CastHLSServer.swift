@@ -9,8 +9,10 @@ final class CastHLSServer {
     }
 
     static let subtitleSlots = 12
-    private static let segmentsAhead = 3
-    private static let segmentsKept = 6
+    private static let secondsAhead: Int64 = 14
+    private static let bytesAhead = 70_000_000
+    private static let bytesKept = 110_000_000
+    private static let attempts = 3
     private static let maximumConnections = 16
     private static let maximumHeaderBytes = 16_384
 
@@ -21,20 +23,26 @@ final class CastHLSServer {
     private var slots: [Slot]
     private var slotChanges = 0
     private let access: CastServerAccess
-    private let localAddress: String
+    let localAddress: String
+    private let startMs: Int64
+    private let announcesStart: Bool
     private let token: String
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var segments: [Int: Data] = [:]
     private var waiting: [Int: [NWConnection]] = [:]
+    private var requestedAt: [ObjectIdentifier: TimeInterval] = [:]
     private var target: Int?
     private var isProducing = false
+    private var delivery = CastDelivery()
 
     init?(
         remuxer: CastRemuxer,
         subtitles: CastSubtitles? = nil,
         listsSubtitles: Bool = false,
         subtitleStyle: CastSubtitleStyle = .standard,
+        startMs: Int64 = 0,
+        announcesStart: Bool = false,
         access: CastServerAccess,
         localAddress: String
     ) {
@@ -42,6 +50,8 @@ final class CastHLSServer {
         self.remuxer = remuxer
         self.listsSubtitles = listsSubtitles
         slots = Array(repeating: Slot(subtitles: subtitles, style: subtitleStyle), count: Self.subtitleSlots)
+        self.startMs = startMs
+        self.announcesStart = announcesStart
         self.access = access
         self.localAddress = localAddress
         self.token = token
@@ -72,6 +82,8 @@ final class CastHLSServer {
             listener.newConnectionHandler = { [weak self] in self?.accept($0) }
             self.listener = listener
             listener.start(queue: queue)
+            target = remuxer.plan.index(atMs: startMs)
+            produceNext()
         }
     }
 
@@ -94,6 +106,8 @@ final class CastHLSServer {
             return slotChanges
         }
     }
+
+    var isTooSlow: Bool { queue.sync { delivery.isTooSlow } }
 
     func hideSubtitles() { queue.sync { listsSubtitles = false } }
 
@@ -130,6 +144,7 @@ final class CastHLSServer {
 
     private func forget(_ id: ObjectIdentifier) {
         connections[id] = nil
+        requestedAt[id] = nil
         for (index, list) in waiting {
             let remaining = list.filter { ObjectIdentifier($0) != id }
             waiting[index] = remaining.isEmpty ? nil : remaining
@@ -205,9 +220,14 @@ final class CastHLSServer {
     }
 
     private var masterPlaylist: String {
-        guard listsSubtitles else { return remuxer.masterPlaylist }
+        let start = announcesStart && startMs > 0 ? "#EXT-X-START:TIME-OFFSET=\(startMs / 1000)\n" : ""
+        let playlist = remuxer.masterPlaylist.replacingOccurrences(
+            of: "#EXT-X-INDEPENDENT-SEGMENTS\n",
+            with: "#EXT-X-INDEPENDENT-SEGMENTS\n" + start
+        )
+        guard listsSubtitles else { return playlist }
         let language = slots[0].subtitles?.language ?? "und"
-        return CastInitialization.addingSubtitles(to: remuxer.masterPlaylist, language: language, slots: Self.subtitleSlots)
+        return CastInitialization.addingSubtitles(to: playlist, language: language, slots: Self.subtitleSlots)
     }
 
     private func slot(_ value: Substring) -> Int? {
@@ -223,8 +243,9 @@ final class CastHLSServer {
 
     private func deliver(_ index: Int, _ connection: NWConnection) {
         target = index
+        requestedAt[ObjectIdentifier(connection)] = ProcessInfo.processInfo.systemUptime
         if let data = segments[index] {
-            respond(connection, "200 OK", "video/iso.segment", data)
+            send(index, data, connection)
         } else {
             waiting[index, default: []].append(connection)
         }
@@ -236,8 +257,25 @@ final class CastHLSServer {
         isProducing = true
         production.async { [weak self] in
             guard let self else { return }
-            let data = try? remuxer.segment(index)
+            let data = segment(index)
             self.queue.async { self.finish(index, data) }
+        }
+    }
+
+    private func segment(_ index: Int) -> Data? {
+        for attempt in 1...Self.attempts where !remuxer.isCancelled {
+            if let data = try? remuxer.segment(index) { return data }
+            NSLog("NuvioCast: segment failed (attempt %ld)", attempt)
+            if attempt < Self.attempts { Thread.sleep(forTimeInterval: TimeInterval(attempt)) }
+        }
+        return nil
+    }
+
+    private func send(_ index: Int, _ data: Data, _ connection: NWConnection) {
+        let requested = requestedAt[ObjectIdentifier(connection)] ?? ProcessInfo.processInfo.systemUptime
+        let media = TimeInterval(remuxer.plan.length(index)) / TimeInterval(HLSSegmentPlan.timescale)
+        respond(connection, "200 OK", "video/iso.segment", data) { [weak self] in
+            self?.delivery.finished(media: media, wait: ProcessInfo.processInfo.systemUptime - requested)
         }
     }
 
@@ -246,7 +284,7 @@ final class CastHLSServer {
         let connections = waiting.removeValue(forKey: index) ?? []
         if let data, listener != nil {
             segments[index] = data
-            connections.forEach { respond($0, "200 OK", "video/iso.segment", data) }
+            connections.forEach { send(index, data, $0) }
             trim()
         } else {
             connections.forEach { respond($0, "503 Service Unavailable") }
@@ -259,18 +297,36 @@ final class CastHLSServer {
         if let target, waiting[target] != nil, segments[target] == nil { return target }
         if let pending = waiting.keys.min() { return pending }
         guard let target else { return nil }
-        let last = min(target + Self.segmentsAhead, remuxer.plan.count - 1)
-        guard target <= last else { return nil }
-        return (target...last).first { segments[$0] == nil }
+        var bytes = 0
+        for index in target..<remuxer.plan.count {
+            let distance = remuxer.plan.starts[index] - remuxer.plan.starts[target]
+            if index > target + 1, distance > Self.secondsAhead * HLSSegmentPlan.timescale || bytes >= Self.bytesAhead {
+                return nil
+            }
+            guard let data = segments[index] else { return index }
+            bytes += data.count
+        }
+        return nil
     }
 
     private func trim() {
-        guard let target, segments.count > Self.segmentsKept else { return }
-        let distant = segments.keys.sorted { abs($0 - target) < abs($1 - target) }.dropFirst(Self.segmentsKept)
-        distant.forEach { segments[$0] = nil }
+        guard let target else { return }
+        var ahead = target
+        while segments[ahead] != nil { ahead += 1 }
+        var bytes = (target..<ahead).reduce(0) { $0 + (segments[$1]?.count ?? 0) }
+        for index in segments.keys.sorted(by: >) where !(target..<ahead).contains(index) {
+            bytes += segments[index]?.count ?? 0
+            if index > target || bytes > Self.bytesKept { segments[index] = nil }
+        }
     }
 
-    private func respond(_ connection: NWConnection, _ status: String, _ type: String? = nil, _ body: Data = Data()) {
+    private func respond(
+        _ connection: NWConnection,
+        _ status: String,
+        _ type: String? = nil,
+        _ body: Data = Data(),
+        onSent: @escaping () -> Void = {}
+    ) {
         var lines = [
             "HTTP/1.1 \(status)",
             "Content-Length: \(body.count)",
@@ -283,12 +339,17 @@ final class CastHLSServer {
         ]
         if let type { lines.append("Content-Type: \(type)") }
         let head = Data((lines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
+        connection.send(content: head, contentContext: .finalMessage, isComplete: false, completion: .contentProcessed { _ in })
         connection.send(
-            content: head + body,
+            content: body,
             contentContext: .finalMessage,
             isComplete: true,
             completion: .contentProcessed { [weak connection] error in
-                if error != nil { connection?.cancel() }
+                if error != nil {
+                    connection?.cancel()
+                } else {
+                    onSent()
+                }
             }
         )
     }

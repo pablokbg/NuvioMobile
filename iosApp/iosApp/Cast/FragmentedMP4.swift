@@ -18,11 +18,14 @@ enum FragmentedMP4 {
     ) -> Data {
         let timing = decodeTimes(video.map(\.presentation), end: videoEnd)
         var videoRun = Data()
+        var hasEarlySamples = false
         for (index, sample) in video.enumerated() {
             videoRun.append(big32: timing.durations[index])
             videoRun.append(big32: UInt32(sample.data.count))
             videoRun.append(big32: sample.isKeyframe ? 0x0200_0000 : 0x0101_0000)
-            videoRun.append(big32: UInt32(sample.presentation - timing.decodes[index]))
+            let offset = Int32(clamping: sample.presentation - timing.decodes[index])
+            hasEarlySamples = hasEarlySamples || offset < 0
+            videoRun.append(big32: UInt32(bitPattern: offset))
         }
         var audioRun = Data()
         audio.forEach { audioRun.append(big32: UInt32($0.count)) }
@@ -33,7 +36,12 @@ enum FragmentedMP4 {
                 id: 1,
                 header: fullBox("tfhd", flags: 0x02_0000, big(1)),
                 decodeTime: timing.decodes.first ?? 0,
-                run: fullBox("trun", flags: 0x000F01, big(UInt32(video.count)) + big(UInt32(offset)) + videoRun)
+                run: fullBox(
+                    "trun",
+                    version: hasEarlySamples ? 1 : 0,
+                    flags: 0x000F01,
+                    big(UInt32(video.count)) + big(UInt32(offset)) + videoRun
+                )
             )]
             if !audio.isEmpty {
                 tracks.append(track(
@@ -52,8 +60,10 @@ enum FragmentedMP4 {
 
         let headerLength = fragment(0).count
         var result = box("styp", Data("msdh".utf8) + big(0) + Data("msdhiso6".utf8))
+        let audioBytes = audio.reduce(0) { $0 + $1.count }
+        result.reserveCapacity(result.count + headerLength + 8 + videoBytes + audioBytes)
         result.append(fragment(headerLength + 8))
-        result.append(big32: UInt32(8 + videoBytes + audio.reduce(0) { $0 + $1.count }))
+        result.append(big32: UInt32(8 + videoBytes + audioBytes))
         result.append(contentsOf: "mdat".utf8)
         video.forEach { result.append($0.data) }
         audio.forEach { result.append($0) }

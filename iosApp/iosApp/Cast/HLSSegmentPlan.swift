@@ -2,20 +2,24 @@ import Foundation
 
 struct HLSSegmentPlan: Equatable {
     static let timescale: Int64 = 90_000
-    private static let minimumLength = 4 * timescale
+    private static let shortestLength = timescale
+    private static let usualLength = 4 * timescale
+    private static let segmentBits: Int64 = 100_000_000
     private static let maximumLength = 60 * timescale
 
     let starts: [Int64]
     let end: Int64
 
-    init?(keyframes: [Int64], end: Int64) {
+    init?(keyframes: [Int64], end: Int64, bandwidth: Int64 = 1) {
+        let affordable = Self.segmentBits * Self.timescale / max(1, bandwidth)
+        let minimumLength = min(Self.usualLength, max(Self.shortestLength, affordable))
         var starts: [Int64] = []
         for time in keyframes.sorted() where time < end {
             guard let last = starts.last else {
                 starts.append(time)
                 continue
             }
-            if time - last >= Self.minimumLength { starts.append(time) }
+            if time - last >= minimumLength { starts.append(time) }
         }
         guard !starts.isEmpty else { return nil }
         self.starts = starts
@@ -32,6 +36,11 @@ struct HLSSegmentPlan: Equatable {
     var mediaPlaylist: String { playlist(map: "init.mp4", suffix: "m4s") }
 
     func subtitlePlaylist(slot: Int) -> String { playlist(map: nil, prefix: "\(slot)-", suffix: "vtt") }
+
+    func index(atMs positionMs: Int64) -> Int {
+        let time = max(0, positionMs) * Self.timescale / 1000
+        return max(0, (starts.firstIndex { $0 > time } ?? count) - 1)
+    }
 
     func milliseconds(of index: Int) -> (start: Int64, end: Int64) {
         (starts[index] * 1000 / Self.timescale, end(of: index) * 1000 / Self.timescale)

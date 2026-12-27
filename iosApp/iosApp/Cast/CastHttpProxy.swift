@@ -1,103 +1,115 @@
+import CryptoKit
 import Foundation
 import Darwin
+import Network
 
 final class CastHttpProxy: NSObject {
+    private struct Source {
+        let token: String
+        let key: SymmetricKey
+        let headers: [String: String]
+        let host: String?
+        let access: CastServerAccess
+        let ip: String
+        let port: UInt16
 
-    static let shared = CastHttpProxy()
+        func address(for target: String) -> String {
+            "http://\(ip):\(port)/\(token)?u=\(CastHttpProxy.base64UrlEncode(Data(target.utf8)))&s=\(signature(target))"
+        }
+
+        func signature(_ target: String) -> String {
+            let code = HMAC<SHA256>.authenticationCode(for: Data(target.utf8), using: key)
+            return CastHttpProxy.base64UrlEncode(Data(code))
+        }
+
+        func headers(for url: URL?) -> [String: String] {
+            guard url?.host != host else { return headers }
+            return headers.filter { !["authorization", "cookie"].contains($0.key.lowercased()) }
+        }
+    }
 
     private let stateLock = NSLock()
-    private var sessions: [String: [String: String]] = [:]
-    private var sessionCounter = 0
+    private var source: Source?
     private var listenFd: Int32 = -1
-    private var port: UInt16 = 0
-    private var started = false
 
     private let contextLock = NSLock()
     private var contexts: [ObjectIdentifier: RequestContext] = [:]
 
-    func rewriteIfNeeded(url: String, headersJson: String?) -> String? {
-        guard let headersJson, !headersJson.isEmpty,
-              let data = headersJson.data(using: .utf8),
-              let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        else { return nil }
+    deinit { stop() }
 
-        var headers: [String: String] = [:]
-        for (key, value) in raw {
-            let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
-            let v = (value as? String ?? String(describing: value)).trimmingCharacters(in: .whitespacesAndNewlines)
-            if k.isEmpty || v.isEmpty || k.caseInsensitiveCompare("Range") == .orderedSame { continue }
-            headers[k] = v
-        }
-        guard !headers.isEmpty, ensureStarted(), let ip = Self.siteLocalIPv4() else { return nil }
-
+    func address(for url: String, headersJson: String, access: CastServerAccess) -> String? {
+        stop()
+        let headers = AirPlayMediaSupport.headers(headersJson).filter { $0.key.caseInsensitiveCompare("Range") != .orderedSame }
+        guard !headers.isEmpty, let token = CastMediaServer.randomToken(), let ip = CastMediaServer.wifiAddress(),
+              let (fd, port) = Self.listen(on: ip) else { return nil }
+        let source = Source(
+            token: token,
+            key: SymmetricKey(size: .bits256),
+            headers: headers,
+            host: URL(string: url)?.host,
+            access: access,
+            ip: ip,
+            port: port
+        )
         stateLock.lock()
-        sessionCounter += 1
-        let sessionId = "s\(sessionCounter)"
-        sessions[sessionId] = headers
-        let currentPort = port
+        self.source = source
+        listenFd = fd
         stateLock.unlock()
-
-        return Self.proxyUrl(ip: ip, port: currentPort, sessionId: sessionId, target: url)
+        Thread.detachNewThread { [weak self] in Self.acceptLoop(fd) { self?.serve($0) } }
+        return source.address(for: url)
     }
 
     func stop() {
         stateLock.lock()
         let fd = listenFd
         listenFd = -1
-        started = false
-        port = 0
-        sessions.removeAll()
+        source = nil
         stateLock.unlock()
-        if fd >= 0 { close(fd) }
+        if fd >= 0 {
+            shutdown(fd, SHUT_RDWR)
+            close(fd)
+        }
     }
 
-    private func ensureStarted() -> Bool {
-        stateLock.lock()
-        if started, listenFd >= 0 { stateLock.unlock(); return true }
-
+    private static func listen(on ip: String) -> (Int32, UInt16)? {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else { stateLock.unlock(); return false }
-        var yes: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
-
-        var addr = sockaddr_in()
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_addr.s_addr = in_addr_t(0) // INADDR_ANY: all interfaces
-        addr.sin_port = 0 // ephemeral port
-        let bound = withUnsafePointer(to: &addr) {
+        guard fd >= 0 else { return nil }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr(ip)
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let isReady = withUnsafeMutablePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                bind(fd, $0, length) == 0 && Darwin.listen(fd, 16) == 0 && getsockname(fd, $0, &length) == 0
             }
         }
-        guard bound == 0, listen(fd, 16) == 0 else { close(fd); stateLock.unlock(); return false }
-
-        var name = sockaddr_in()
-        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let named = withUnsafeMutablePointer(to: &name) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) }
+        guard isReady else {
+            close(fd)
+            return nil
         }
-        guard named == 0 else { close(fd); stateLock.unlock(); return false }
-
-        port = UInt16(bigEndian: name.sin_port)
-        listenFd = fd
-        started = true
-        stateLock.unlock()
-
-        Thread.detachNewThread { [weak self] in self?.acceptLoop(fd) }
-        return true
+        return (fd, UInt16(bigEndian: address.sin_port))
     }
 
-    private func acceptLoop(_ fd: Int32) {
+    private static func acceptLoop(_ fd: Int32, _ serve: @escaping (Int32) -> Void) {
         while true {
-            var addr = sockaddr()
-            var len = socklen_t(MemoryLayout<sockaddr>.size)
-            let clientFd = accept(fd, &addr, &len)
-            if clientFd < 0 {
-                if errno == EBADF || errno == EINVAL { break } // listener closed by stop()
-                continue
+            let client = accept(fd, nil, nil)
+            guard client >= 0 else {
+                if errno == EINTR || errno == ECONNABORTED { continue }
+                return
             }
-            DispatchQueue.global().async { [weak self] in self?.serve(clientFd) }
+            DispatchQueue.global().async { serve(client) }
         }
+    }
+
+    private static func allows(_ access: CastServerAccess, _ fd: Int32) -> Bool {
+        var address = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let status = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getpeername(fd, $0, &length) }
+        }
+        let bytes = withUnsafeBytes(of: address.sin_addr) { Data($0) }
+        guard status == 0, let host = IPv4Address(bytes) else { return false }
+        return access.allows(.hostPort(host: .ipv4(host), port: .any))
     }
 
     private func serve(_ clientFd: Int32) {
@@ -116,30 +128,24 @@ final class CastHttpProxy: NSObject {
             return
         }
 
-        let route = request.path.components(separatedBy: "?").first ?? request.path
-        let query = request.path.firstIndex(of: "?").map { String(request.path[request.path.index(after: $0)...]) } ?? ""
-        let sessionId = route.hasPrefix("/p/")
-            ? (String(route.dropFirst(3)).components(separatedBy: "/").first ?? "")
-            : ""
-        let targetB64 = query.components(separatedBy: "&")
-            .first(where: { $0.hasPrefix("u=") })
-            .map { String($0.dropFirst(2)) }
-
         stateLock.lock()
-        let headers = sessions[sessionId]
+        let source = source
         stateLock.unlock()
-
-        guard let headers, let targetB64, let target = Self.base64UrlDecode(targetB64), !target.isEmpty else {
+        let parts = request.path.split(separator: "?", maxSplits: 1).map(String.init)
+        let query = (parts.count == 2 ? parts[1] : "").split(separator: "&")
+        func value(_ name: String) -> String? {
+            query.first { $0.hasPrefix(name + "=") }.map { String($0.dropFirst(name.count + 1)) }
+        }
+        guard let source, Self.allows(source.access, clientFd), parts.first == "/\(source.token)",
+              let target = value("u").flatMap(Self.base64UrlDecode), value("s") == source.signature(target) else {
             writeSimpleStatus(clientFd, 404)
             close(clientFd)
             return
         }
-        relay(method: request.method, target: target, sessionId: sessionId,
-              headers: headers, clientRange: request.headers["range"], clientFd: clientFd)
+        relay(method: request.method, target: target, source: source, clientRange: request.headers["range"], clientFd: clientFd)
     }
 
-    private func relay(method: String, target: String, sessionId: String,
-                       headers: [String: String], clientRange: String?, clientFd: Int32) {
+    private func relay(method: String, target: String, source: Source, clientRange: String?, clientFd: Int32) {
         guard let url = URL(string: target) else {
             writeSimpleStatus(clientFd, 502)
             close(clientFd)
@@ -148,7 +154,7 @@ final class CastHttpProxy: NSObject {
         let isHead = method.caseInsensitiveCompare("HEAD") == .orderedSame
         var request = URLRequest(url: url)
         request.httpMethod = isHead ? "HEAD" : "GET"
-        for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
+        for (key, value) in source.headers(for: url) { request.setValue(value, forHTTPHeaderField: key) }
         if let clientRange { request.setValue(clientRange, forHTTPHeaderField: "Range") }
 
         let delegateQueue = OperationQueue()
@@ -159,8 +165,7 @@ final class CastHttpProxy: NSObject {
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         let session = URLSession(configuration: config, delegate: self, delegateQueue: delegateQueue)
 
-        let context = RequestContext(clientFd: clientFd, isHead: isHead,
-                                     target: target, sessionId: sessionId, headers: headers)
+        let context = RequestContext(clientFd: clientFd, isHead: isHead, target: target, source: source)
         contextLock.lock()
         contexts[ObjectIdentifier(session)] = context
         contextLock.unlock()
@@ -179,13 +184,7 @@ final class CastHttpProxy: NSObject {
         return contexts.removeValue(forKey: ObjectIdentifier(session))
     }
 
-    private func currentPort() -> UInt16 {
-        stateLock.lock(); defer { stateLock.unlock() }
-        return port
-    }
-
-    private static func rewriteHlsManifest(_ body: String, baseUrl: String, ip: String,
-                                           port: UInt16, sessionId: String) -> String {
+    private static func rewriteHlsManifest(_ body: String, baseUrl: String, source proxy: Source) -> String {
         let uriRegex = try? NSRegularExpression(pattern: "URI=\"([^\"]*)\"")
         return body.components(separatedBy: "\n").map { rawLine -> String in
             let line = rawLine.hasSuffix("\r") ? String(rawLine.dropLast()) : rawLine
@@ -198,8 +197,7 @@ final class CastHttpProxy: NSObject {
                 // Apply right-to-left so earlier match ranges stay valid against the original string.
                 for match in matches.reversed() {
                     let original = source.substring(with: match.range(at: 1))
-                    let proxied = proxyUrl(ip: ip, port: port, sessionId: sessionId,
-                                           target: resolve(base: baseUrl, ref: original))
+                    let proxied = proxy.address(for: resolve(base: baseUrl, ref: original))
                     result = (result as NSString).replacingCharacters(in: match.range, with: "URI=\"\(proxied)\"")
                 }
                 return result
@@ -207,7 +205,7 @@ final class CastHttpProxy: NSObject {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty { return line }
             // Bare URI lines: variant playlists and media segments.
-            return proxyUrl(ip: ip, port: port, sessionId: sessionId, target: resolve(base: baseUrl, ref: trimmed))
+            return proxy.address(for: resolve(base: baseUrl, ref: trimmed))
         }.joined(separator: "\n")
     }
 
@@ -218,10 +216,6 @@ final class CastHttpProxy: NSObject {
             return resolved.absoluteString
         }
         return ref
-    }
-
-    private static func proxyUrl(ip: String, port: UInt16, sessionId: String, target: String) -> String {
-        "http://\(ip):\(port)/p/\(sessionId)?u=\(base64UrlEncode(target))"
     }
 
     private static func looksLikeHls(url: String, contentType: String?) -> Bool {
@@ -301,8 +295,8 @@ final class CastHttpProxy: NSObject {
         }
     }
 
-    private static func base64UrlEncode(_ value: String) -> String {
-        Data(value.utf8).base64EncodedString()
+    fileprivate static func base64UrlEncode(_ value: Data) -> String {
+        value.base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
@@ -313,47 +307,6 @@ final class CastHttpProxy: NSObject {
         while base64.count % 4 != 0 { base64 += "=" }
         guard let data = Data(base64Encoded: base64) else { return nil }
         return String(data: data, encoding: .utf8)
-    }
-
-    private static func siteLocalIPv4() -> String? {
-        var ifaddrPointer: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddrPointer) == 0 else { return nil }
-        defer { freeifaddrs(ifaddrPointer) }
-
-        var preferred: String?   // site-local on Wi-Fi
-        var siteLocal: String?   // site-local on any interface
-        var anyRoutable: String? // any non-loopback/non-link-local IPv4
-        var cursor = ifaddrPointer
-        while let current = cursor {
-            defer { cursor = current.pointee.ifa_next }
-            let flags = Int32(current.pointee.ifa_flags)
-            guard (flags & IFF_UP) == IFF_UP, (flags & IFF_LOOPBACK) == 0,
-                  let sockAddr = current.pointee.ifa_addr,
-                  sockAddr.pointee.sa_family == sa_family_t(AF_INET) else { continue }
-
-            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            let result = getnameinfo(sockAddr, socklen_t(sockAddr.pointee.sa_len),
-                                     &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
-            guard result == 0 else { continue }
-            let ip = String(cString: host)
-            if ip.hasPrefix("169.254.") { continue } // link-local
-            let name = String(cString: current.pointee.ifa_name)
-            if isSiteLocal(ip) {
-                if name == "en0" { preferred = preferred ?? ip } else { siteLocal = siteLocal ?? ip }
-            } else {
-                anyRoutable = anyRoutable ?? ip
-            }
-        }
-        return preferred ?? siteLocal ?? anyRoutable
-    }
-
-    private static func isSiteLocal(_ ip: String) -> Bool {
-        if ip.hasPrefix("10.") || ip.hasPrefix("192.168.") { return true }
-        if ip.hasPrefix("172.") {
-            let parts = ip.split(separator: ".")
-            if parts.count > 1, let second = Int(parts[1]), (16...31).contains(second) { return true }
-        }
-        return false
     }
 
     private static func reasonPhrase(_ code: Int) -> String {
@@ -372,19 +325,17 @@ final class CastHttpProxy: NSObject {
         let clientFd: Int32
         let isHead: Bool
         let target: String
-        let sessionId: String
-        let headers: [String: String]
+        let source: Source
         var isHls = false
         var buffer = Data()
         var headersWritten = false
         let done = DispatchSemaphore(value: 0)
 
-        init(clientFd: Int32, isHead: Bool, target: String, sessionId: String, headers: [String: String]) {
+        init(clientFd: Int32, isHead: Bool, target: String, source: Source) {
             self.clientFd = clientFd
             self.isHead = isHead
             self.target = target
-            self.sessionId = sessionId
-            self.headers = headers
+            self.source = source
         }
     }
 }
@@ -428,9 +379,9 @@ extension CastHttpProxy: URLSessionDataDelegate {
         guard let context = removeContext(for: session) else { return }
         if context.isHls && !context.isHead && error == nil {
             let body: Data
-            if let manifest = String(data: context.buffer, encoding: .utf8), let ip = Self.siteLocalIPv4() {
-                let rewritten = Self.rewriteHlsManifest(manifest, baseUrl: context.target, ip: ip,
-                                                        port: currentPort(), sessionId: context.sessionId)
+            if let manifest = String(data: context.buffer, encoding: .utf8) {
+                let base = task.currentRequest?.url?.absoluteString ?? context.target
+                let rewritten = Self.rewriteHlsManifest(manifest, baseUrl: base, source: context.source)
                 body = rewritten.data(using: .utf8) ?? context.buffer
             } else {
                 body = context.buffer
@@ -448,22 +399,13 @@ extension CastHttpProxy: URLSessionDataDelegate {
         context.done.signal()
     }
 
-    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-           let trust = challenge.protectionSpace.serverTrust {
-            completionHandler(.useCredential, URLCredential(trust: trust))
-        } else {
-            completionHandler(.performDefaultHandling, nil)
-        }
-    }
-
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
         guard let context = context(for: session) else { completionHandler(request); return }
         var redirected = request
-        for (key, value) in context.headers { redirected.setValue(value, forHTTPHeaderField: key) }
+        for key in context.source.headers.keys { redirected.setValue(nil, forHTTPHeaderField: key) }
+        context.source.headers(for: request.url).forEach { redirected.setValue($1, forHTTPHeaderField: $0) }
         completionHandler(redirected)
     }
 }
