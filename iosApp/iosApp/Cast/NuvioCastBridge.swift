@@ -36,10 +36,23 @@ private struct CastLoad: Equatable {
     let audioLanguage: String
 }
 
+private struct CastReturn {
+    let device: GCKDevice
+    let deadline: TimeInterval
+    let timer: Timer
+    var isConnected = false
+    var next: (() -> Void)?
+}
+
 final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private static let samePositionMs: Int64 = 10_000
     private static let replacementTimeout: TimeInterval = 40
-    private static let suspensionLimit: TimeInterval = 30
+    private static let suspensionLimit: TimeInterval = 90
+    private static let returnLimit: TimeInterval = 60
+    private static let returnInterval: TimeInterval = 1.5
+    private static let connectionErrors: Set<GCKErrorCode> = [
+        .networkError, .timeout, .channelNotConnected, .deviceNotConnected, .networkNotReachable,
+    ]
 
     private weak var listenerRef: CastBridgeListener?
     private var remoteClient: GCKRemoteMediaClient?
@@ -57,9 +70,13 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private var loadRequestID: GCKRequestID?
     private var seekRequestID: GCKRequestID?
     private var stall = CastStall()
+    private var recovery = CastRecovery()
+    private var reload: ((Int64) -> Void)?
     private var hasReportedSlowness = false
     private var refreshTimer: Timer?
     private var nextDevice: GCKDevice?
+    private var returning: CastReturn?
+    private var openedURL: URL?
     private var hasOwnSession = false
     private var suspensionTimer: Timer?
     private var loadCount = 0
@@ -124,6 +141,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     func connect(deviceId: String) {
+        abandonReturn()
         for i in 0..<discoveryManager.deviceCount {
             let candidate = discoveryManager.device(at: i)
             if candidate.deviceID == deviceId {
@@ -146,10 +164,12 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
     func disconnect() {
         nextDevice = nil
+        abandonReturn()
         sessionManager.endSessionAndStopCasting(true)
     }
 
     func getConnectionState() -> Int32 {
+        if returning != nil { return 3 }
         switch castContext.castState {
         case .noDevicesAvailable: return 0
         case .notConnected: return 1
@@ -160,11 +180,11 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     func getConnectedDeviceId() -> String {
-        sessionManager.currentCastSession?.device.deviceID ?? ""
+        (returning?.device ?? sessionManager.currentCastSession?.device)?.deviceID ?? ""
     }
 
     func getConnectedDeviceName() -> String {
-        sessionManager.currentCastSession?.device.friendlyName ?? ""
+        (returning?.device ?? sessionManager.currentCastSession?.device)?.friendlyName ?? ""
     }
 
     func loadMedia(
@@ -182,7 +202,29 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         subtitleLanguage: String,
         subtitleDelayMs: Int32
     ) {
+        let reload: (Int64) -> Void = { [weak self] positionMs in
+            self?.loadMedia(
+                url: url,
+                title: title,
+                subtitle: subtitle,
+                posterUrl: posterUrl,
+                contentType: contentType,
+                startPositionMs: positionMs,
+                headersJson: headersJson,
+                audioTrackIndex: audioTrackIndex,
+                audioLanguage: audioLanguage,
+                subtitleUrl: subtitleUrl,
+                subtitleTrackIndex: subtitleTrackIndex,
+                subtitleLanguage: subtitleLanguage,
+                subtitleDelayMs: subtitleDelayMs
+            )
+        }
+        if returning != nil {
+            returning?.next = { reload(startPositionMs) }
+            return
+        }
         guard let session = sessionManager.currentCastSession, let client = session.remoteMediaClient else { return }
+        self.reload = reload
         let choice = CastSubtitleChoice(
             url: subtitleUrl,
             trackIndex: subtitleTrackIndex,
@@ -207,6 +249,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             audioTrackIndex: audioTrackIndex,
             audioLanguage: audioLanguage
         )
+        if load != self.load { recovery = CastRecovery() }
         if load == self.load, abs(startPositionMs - getPositionMs()) < Self.samePositionMs,
            changeSubtitles(client, makeSubtitles) {
             return
@@ -288,6 +331,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         requestBuilder.autoplay = true
         requestBuilder.startTime = TimeInterval(start.loadPositionMs) / 1000.0
         self.start = start
+        openedURL = media.url
         let request = client.loadMedia(with: requestBuilder.build())
         request.delegate = self
         loadRequestID = request.requestID
@@ -415,6 +459,8 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
                 isSlow: self.source.isTooSlow,
                 now: ProcessInfo.processInfo.systemUptime
             )
+            self.recovery.observe(positionMs: self.getPositionMs(), isPlaying: self.getIsPlaying())
+            if self.remoteClient?.mediaStatus?.playerState == .paused { self.recovery.paused() }
             if isStalled { self.reportSlowness() }
             self.notifyChanged()
         }
@@ -431,6 +477,77 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         let options = GCKMediaSeekOptions()
         options.interval = TimeInterval(positionMs) / 1000.0
         return client.seek(with: options)
+    }
+
+    private func beginReturn(to device: GCKDevice) {
+        NSLog("NuvioCast: connection lost, returning to the receiver")
+        refreshTimer?.invalidate()
+        remoteClient?.remove(self)
+        remoteClient = nil
+        let timer = Timer.scheduledTimer(withTimeInterval: Self.returnInterval, repeats: true) { [weak self] _ in
+            self?.continueReturn()
+        }
+        returning = CastReturn(device: device, deadline: CastRecovery.now + Self.returnLimit, timer: timer)
+        notifyChanged()
+    }
+
+    private func continueReturn() {
+        guard let returning else { return }
+        guard CastRecovery.now < returning.deadline else {
+            abandonReturn()
+            return
+        }
+        guard let session = sessionManager.currentCastSession else {
+            _ = sessionManager.startSession(with: returning.device)
+            return
+        }
+        guard session.connectionState == .connected, let client = session.remoteMediaClient else { return }
+        guard returning.isConnected else {
+            self.returning?.isConnected = true
+            return
+        }
+        finishReturn(client)
+    }
+
+    private func finishReturn(_ client: GCKRemoteMediaClient) {
+        let next = returning?.next
+        returning?.timer.invalidate()
+        returning = nil
+        bindRemoteClient(client)
+        let status = client.mediaStatus
+        let isActive = status.map { $0.playerState != .idle && $0.playerState != .unknown } ?? false
+        let isOwn = isActive && status?.mediaInformation?.contentURL == openedURL
+        if let next, isOwn || !isActive {
+            next()
+        } else if isOwn {
+            watchPlayback()
+        } else if isActive || !resumeSource() {
+            sessionManager.endSession()
+            unbindRemoteClient()
+        }
+        notifyChanged()
+    }
+
+    private func abandonReturn() {
+        guard let returning else { return }
+        returning.timer.invalidate()
+        self.returning = nil
+        if sessionManager.currentSession != nil { sessionManager.endSession() }
+        unbindRemoteClient()
+        notifyChanged()
+    }
+
+    private func resumeSource() -> Bool {
+        guard start?.isPending == false, let reload, let positionMs = recovery.resumePosition() else { return false }
+        NSLog("NuvioCast: receiver lost the video, sending it again")
+        let kept = recovery
+        startTimer?.invalidate()
+        refreshTimer?.invalidate()
+        start = CastStart(positionMs: positionMs, contentType: "")
+        load = nil
+        reload(positionMs)
+        recovery = kept
+        return true
     }
 
     private func rejectSource() {
@@ -468,12 +585,13 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         } else if let client = remoteClient {
             stall.reset()
             lastPositionMs = positionMs
+            recovery.moved(to: positionMs)
             _ = seek(client, to: positionMs)
         }
     }
 
     func isCasting() -> Bool {
-        guard sessionManager.hasConnectedCastSession() || suspensionTimer != nil else { return false }
+        guard sessionManager.hasConnectedCastSession() || suspensionTimer != nil || returning != nil else { return false }
         return start != nil || remoteClient?.mediaStatus?.mediaInformation != nil
     }
 
@@ -503,7 +621,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     func getReceiverBitsPerSecond() -> Int64 { source.receiverBitsPerSecond }
 
     func getIsBuffering() -> Bool {
-        if start?.isPending == true { return true }
+        if start?.isPending == true || returning != nil { return true }
         let state = remoteClient?.mediaStatus?.playerState
         return state == .buffering || state == .loading
     }
@@ -531,6 +649,8 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         loadCount += 1
         source.stop()
         load = nil
+        reload = nil
+        recovery = CastRecovery()
         keepAlive.stop()
         start = nil
         openWithoutSubtitles = nil
@@ -543,6 +663,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 extension NuvioCastBridgeImpl: GCKSessionManagerListener {
     func sessionManager(_ sessionManager: GCKSessionManager, didStart session: GCKSession) {
         hasOwnSession = true
+        guard returning == nil else { return }
         handleSession(session)
     }
 
@@ -573,6 +694,13 @@ extension NuvioCastBridgeImpl: GCKSessionManagerListener {
     }
 
     func sessionManager(_ sessionManager: GCKSessionManager, didEnd session: GCKSession, withError error: Error?) {
+        guard returning == nil else { return }
+        if nextDevice == nil, let error = error as NSError?,
+           let code = GCKErrorCode(rawValue: error.code), Self.connectionErrors.contains(code),
+           load != nil, start?.isPending == false {
+            beginReturn(to: session.device)
+            return
+        }
         unbindRemoteClient()
         notifyChanged()
         guard let device = nextDevice else { return }
@@ -582,6 +710,7 @@ extension NuvioCastBridgeImpl: GCKSessionManagerListener {
 
     func sessionManager(_ sessionManager: GCKSessionManager, didFailToStart session: GCKSession, withError error: Error) {
         NSLog("NuvioCast: session failed to start (%ld)", (error as NSError).code)
+        guard returning == nil else { return }
         notifyChanged()
         listenerRef?.onCastFailure(code: CastFailureCode.connection.rawValue)
     }
@@ -607,10 +736,13 @@ extension NuvioCastBridgeImpl: GCKRemoteMediaClientListener {
             case .interrupted, .cancelled:
                 sessionManager.endSession()
             case .error:
-                rejectSource()
+                if !resumeSource() { rejectSource() }
             default:
                 break
             }
+        } else if mediaStatus == nil, start?.isLoaded == true, recovery.wasInterrupted(),
+                  sessionManager.hasConnectedCastSession() {
+            if !resumeSource() { sessionManager.endSession() }
         }
         if start?.isLoaded == true, !hasRequestedSubtitles { showOpeningSubtitles(client) }
         notifyChanged()

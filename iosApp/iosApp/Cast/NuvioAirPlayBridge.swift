@@ -30,6 +30,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private var routeName = ""
     private var isAwaitingRoute = false
     private let audioHold = CastAudioHold()
+    private let grace = BackgroundGrace()
     private let source = CastReceiverSource()
     private var player: AVPlayer? {
         didSet { audioHold.isHeld = player != nil }
@@ -46,6 +47,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private var attempt = 0
     private var convert: (() -> Void)?
     private var stall = CastStall()
+    private var recovery = CastRecovery()
+    private var reload: ((Int64) -> Void)?
     private var hasReportedSlowness = false
 
     override init() {
@@ -125,6 +128,25 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         subtitleDelayMs: Int32
     ) {
         guard phase == .connected || phase == .casting else { return }
+        let reload: (Int64) -> Void = { [weak self] positionMs in
+            self?.loadMedia(
+                url: url,
+                title: title,
+                subtitle: subtitle,
+                posterUrl: posterUrl,
+                contentType: contentType,
+                startPositionMs: positionMs,
+                headersJson: headersJson,
+                audioTrackIndex: audioTrackIndex,
+                audioLanguage: audioLanguage,
+                subtitleUrl: subtitleUrl,
+                subtitleTrackIndex: subtitleTrackIndex,
+                subtitleLanguage: subtitleLanguage,
+                subtitleDelayMs: subtitleDelayMs
+            )
+        }
+        self.reload = reload
+        recovery = CastRecovery()
         closePlayer()
         phase = .casting
         attempt += 1
@@ -228,7 +250,10 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         player.play()
     }
 
-    func pause() { player?.pause() }
+    func pause() {
+        recovery.paused()
+        player?.pause()
+    }
 
     func seekTo(positionMs: Int64) {
         guard hasStarted else {
@@ -237,6 +262,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
             return
         }
         stall.reset()
+        recovery.moved(to: positionMs)
         player?.seek(to: CMTime(value: max(0, positionMs), timescale: 1000)) { [weak self] _ in
             DispatchQueue.main.async { self?.notifyChanged() }
         }
@@ -338,6 +364,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private func watchSpeed(_ current: Int) {
         after(1, current) { bridge in
             guard bridge.player != nil else { return }
+            bridge.grace.hold()
             let isStalled = bridge.hasStarted && bridge.stall.advance(
                 isBuffering: bridge.getIsBuffering(),
                 isSlow: bridge.source.isTooSlow,
@@ -347,11 +374,24 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
                 bridge.hasReportedSlowness = true
                 bridge.listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
             }
+            if bridge.hasStarted {
+                bridge.recovery.observe(positionMs: bridge.getPositionMs(), isPlaying: bridge.player?.timeControlStatus == .playing)
+            }
             bridge.watchSpeed(current)
         }
     }
 
+    private func resumeSource() -> Bool {
+        guard hasStarted, let reload, let positionMs = recovery.resumePosition() else { return false }
+        NSLog("NuvioAirPlay: playback lost, sending it again")
+        let kept = recovery
+        reload(positionMs)
+        recovery = kept
+        return true
+    }
+
     private func reject() {
+        guard !resumeSource() else { return }
         attempt += 1
         if hasStarted { startPositionMs = getPositionMs() }
         hasStarted = false
@@ -476,6 +516,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         player = nil
+        grace.release()
     }
 
     private func isCurrent(_ value: Int, _ expected: Phase) -> Bool { attempt == value && phase == expected }

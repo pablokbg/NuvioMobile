@@ -2,6 +2,70 @@ import XCTest
 @testable import Nuvio
 
 final class CastStartTests: XCTestCase {
+    func testResumesWhereTheReceiverWasInterrupted() {
+        var recovery = CastRecovery()
+        XCTAssertNil(recovery.resumePosition(now: 0))
+        for second in 0...10 { recovery.observe(positionMs: Int64(100 + second) * 1000, isPlaying: true, now: TimeInterval(second)) }
+        XCTAssertFalse(recovery.wasInterrupted(now: 11))
+        recovery.observe(positionMs: 160_000, isPlaying: true, now: 55)
+        recovery.observe(positionMs: 161_000, isPlaying: true, now: 56)
+        XCTAssertTrue(recovery.wasInterrupted(now: 57))
+        XCTAssertEqual(recovery.resumePosition(now: 57), 110_000)
+        XCTAssertNil(recovery.resumePosition(now: 58))
+    }
+
+    func testDoesNotResumeAPausedVideo() {
+        var recovery = CastRecovery()
+        for second in 0...5 { recovery.observe(positionMs: Int64(second + 1) * 1000, isPlaying: true, now: TimeInterval(second)) }
+        recovery.paused()
+        recovery.moved(to: 40_000)
+        XCTAssertNil(recovery.resumePosition(now: 6))
+        recovery.observe(positionMs: 41_000, isPlaying: true, now: 7)
+        XCTAssertEqual(recovery.resumePosition(now: 8), 41_000)
+    }
+
+    func testLeavesTheReceiverAloneAfterALongAbsence() {
+        var recovery = CastRecovery()
+        for second in 0...5 { recovery.observe(positionMs: Int64(second + 1) * 1000, isPlaying: true, now: TimeInterval(second)) }
+        var late = recovery
+        XCTAssertNil(late.resumePosition(now: 300))
+        late.observe(positionMs: 7_000, isPlaying: false, now: 300)
+        XCTAssertNil(late.resumePosition(now: 301))
+        XCTAssertEqual(recovery.resumePosition(now: 100), 6_000)
+    }
+
+    func testGivesUpOnAVideoThatKeepsFailing() {
+        var recovery = CastRecovery()
+        for second in 0...5 { recovery.observe(positionMs: Int64(second + 1) * 1000, isPlaying: true, now: TimeInterval(second)) }
+        XCTAssertEqual(recovery.resumePosition(now: 6), 6_000)
+        for second in 10...15 { recovery.observe(positionMs: 6_500, isPlaying: true, now: TimeInterval(second)) }
+        XCTAssertNil(recovery.resumePosition(now: 16))
+        for second in 16...80 { recovery.observe(positionMs: Int64(second) * 1000, isPlaying: true, now: TimeInterval(second)) }
+        XCTAssertEqual(recovery.resumePosition(now: 81), 80_000)
+    }
+
+    @MainActor
+    func testBackgroundAudioComesBackWhenItStops() async throws {
+        let keepAlive = CastKeepAlive()
+        keepAlive.start()
+        try await Task.sleep(nanoseconds: 2_500_000_000)
+        let first = try XCTUnwrap(keepAlive.player)
+        XCTAssertTrue(first.isPlaying)
+
+        first.pause()
+        XCTAssertEqual(keepAlive.player?.isPlaying, false)
+        try await Task.sleep(nanoseconds: 3_000_000_000)
+        XCTAssertEqual(keepAlive.player?.isPlaying, true)
+
+        let current = keepAlive.player
+        try await Task.sleep(nanoseconds: 4_500_000_000)
+        XCTAssertTrue(keepAlive.player === current)
+
+        keepAlive.stop()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertNil(keepAlive.player)
+    }
+
     func testJumpsOnlyOnceTheVideoIsMoving() {
         var start = CastStart(positionMs: 60_000, contentType: "video/x-matroska")
         XCTAssertEqual(start.loadPositionMs, 0)

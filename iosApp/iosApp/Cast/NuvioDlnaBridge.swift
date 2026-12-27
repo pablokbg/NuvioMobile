@@ -45,7 +45,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private static let expiry: TimeInterval = 20
     private static let busyError = "701"
     private static let startTimeout: TimeInterval = 45
-    private static let silenceLimit: TimeInterval = 25
+    private static let silenceLimit: TimeInterval = 60
     private static let earlyStopMs: Int64 = 10_000
     private static let replacementTimeout: TimeInterval = 40
     private static let sweepBatch = 64
@@ -82,6 +82,9 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var playedMs: Int64 = 0
     private var stall = CastStall()
     private var clock = DlnaClock()
+    private var recovery = CastRecovery()
+    private var isResuming = false
+    private var reload: ((Int64) -> Void)?
     private var hasReportedSlowness = false
     private var proxy: CastHttpProxy?
 
@@ -356,11 +359,31 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             language: subtitleLanguage,
             delayMs: subtitleDelayMs
         )
+        let reload: (Int64) -> Void = { [weak self] positionMs in
+            self?.loadMedia(
+                url: url,
+                title: title,
+                subtitle: subtitle,
+                posterUrl: posterUrl,
+                contentType: contentType,
+                startPositionMs: positionMs,
+                headersJson: headersJson,
+                audioTrackIndex: audioTrackIndex,
+                audioLanguage: audioLanguage,
+                subtitleUrl: subtitleUrl,
+                subtitleTrackIndex: subtitleTrackIndex,
+                subtitleLanguage: subtitleLanguage,
+                subtitleDelayMs: subtitleDelayMs
+            )
+        }
         if queue.sync(execute: { connected != nil }) { keepAlive.start() }
         queue.async { [weak self] in
             guard let self, let renderer = self.connected else { return }
             self.loadId += 1
             let current = self.loadId
+            self.reload = reload
+            if !self.isResuming { self.recovery = CastRecovery() }
+            self.isResuming = false
             self.server?.stop()
             self.server = nil
             self.media = nil
@@ -607,6 +630,15 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         }
     }
 
+    private func resumeSource() -> Bool {
+        guard casting, let reload, let positionMs = recovery.resumePosition() else { return false }
+        NSLog("NuvioCastDlna: receiver lost the video, sending it again")
+        isResuming = true
+        beginLoading(at: positionMs)
+        DispatchQueue.main.async { reload(positionMs) }
+        return true
+    }
+
     private func reject() {
         guard let connected, casting else { return }
         loadId += 1
@@ -655,6 +687,9 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         keepAlive.stop()
         connected = nil
         casting = false
+        reload = nil
+        isResuming = false
+        recovery = CastRecovery()
         playing = false
         buffering = false
         stopPolling()
@@ -681,6 +716,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             guard let self, let renderer = self.connected else { return }
             self.stall.reset()
             self.positionMs = positionMs
+            self.recovery.moved(to: positionMs)
             self.pendingSeek = DlnaSeek(positionMs: positionMs)
             self.performPendingSeek(renderer)
             self.notifyChanged()
@@ -707,9 +743,13 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         let current = loadId
         var ticks = 0
+        var lastTick = CastRecovery.now
         timer.schedule(deadline: .now(), repeating: 0.25)
         timer.setEventHandler { [weak self] in
             guard let self else { return }
+            let tick = CastRecovery.now
+            if tick - lastTick > 4 { self.answeredAt = ProcessInfo.processInfo.systemUptime }
+            lastTick = tick
             let isSecond = ticks.isMultiple(of: 4)
             ticks += 1
             guard isSecond || !self.hasPlayed || self.pendingSeek != nil else { return }
@@ -724,7 +764,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                         self.pendingSeek = nil
                     }
                     if position > 0, self.pendingSeek == nil { self.positionMs = position }
-                    self.durationMs = self.parseTime(self.extractTag(info, "TrackDuration"))
+                    let duration = self.parseTime(self.extractTag(info, "TrackDuration"))
+                    if duration > 0 { self.durationMs = duration }
                 }
             }
             self.soap(renderer.controlURL, "GetTransportInfo", "<InstanceID>0</InstanceID>") { [weak self] transport in
@@ -751,6 +792,10 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     self.playing = state == "PLAYING" || isMoving
                     self.buffering = isTransitioning && !isMoving
                     self.hasPlayed = self.hasPlayed || self.playing
+                    if self.pendingSeek == nil {
+                        self.recovery.observe(positionMs: self.positionMs, isPlaying: self.playing)
+                        if state == "PAUSED_PLAYBACK" { self.recovery.paused() }
+                    }
                     if isSecond {
                         if self.playing { self.playedMs += 1000 }
                         if self.hasPlayed, self.stall.advance(isBuffering: self.buffering, now: now) { self.reportSlowness() }
@@ -761,6 +806,9 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     let isStopped = self.hasPlayed && (state == "STOPPED" || state == "NO_MEDIA_PRESENT")
                     self.stoppedPolls = isStopped ? self.stoppedPolls + (isSecond ? 1 : 0) : 0
                     if self.stoppedPolls >= 3 {
+                        if self.recovery.wasInterrupted(), self.durationMs - self.positionMs > 60_000, self.resumeSource() {
+                            return
+                        }
                         if self.playedMs < Self.earlyStopMs, self.durationMs - self.positionMs > 60_000 {
                             self.reject()
                         } else {
