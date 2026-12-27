@@ -74,10 +74,14 @@ El icono se cambia en **Perfil → Apariencia → Icono de la app**. A los color
 |---|:---:|:---:|:---:|
 | **MP4** | ✓ | ✓ | Beta |
 | **MKV** | ✓ | ✓ | ✓ |
-| **HLS** | – | ✓ | Beta |
+| **HLS** | ✗ | ✓ | Beta |
 | **Subs** | ✓ | ✓ | ✓ |
 
-✓ Comprobado · **Beta** Pendiente de comprobar · – No disponible
+- ✓ Funciona.
+- **Beta:** está incluido, pero falta probarlo con un iPhone.
+- ✗ No funciona.
+
+**Qué tener en cuenta**
 
 - **Vídeo:** no se recodifica; la TV debe admitir el códec y la resolución. Por DLNA, también el audio.
 - **4K:** los archivos más grandes pueden necesitar unos 100 Mbps en la red local.
