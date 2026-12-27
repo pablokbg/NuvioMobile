@@ -6,7 +6,7 @@
 
   Fork no oficial de [Nuvio](https://github.com/NuvioMedia/NuvioMobile), basado en [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile). Mantiene la aplicación original y corrige la función «Enviar a la TV», sin necesidad de instalar software en el receptor.
 
-  Este fork solo ofrece soporte para iOS.
+  Este fork es exclusivo para iOS: no incluye el código de Android ni el de escritorio del proyecto original.
 
   **Proyecto en fase beta.** Las funciones se prueban a medida que se desarrollan, por lo que puede haber errores y cambios entre versiones.
 
@@ -124,13 +124,14 @@ cd NuvioMobile
 
 | Directorio | Contenido |
 |---|---|
-| `composeApp/` | Código compartido en Kotlin y Compose Multiplatform |
+| `composeApp/` | Interfaz y lógica de la aplicación, en Kotlin y Compose Multiplatform |
+| `iosApp/` | Proyecto de Xcode y código nativo en Swift |
 | `iosApp/iosApp/Cast/` | Implementación de DLNA, Google Cast y AirPlay |
 | `iosApp/iosAppTests/` | Pruebas de iOS |
 
 ## English
 
-Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting over DLNA/UPnP, Google Cast and AirPlay. Only iOS is supported. The project is in beta: features are tested as they are developed. See the compatibility table above for supported containers. Casting and subtitles over the three protocols have been checked on iPhone with physical receivers. Subtitle style follows the app settings while casting; some DLNA receivers ignore colour and size. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
+Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on [mbpictures/NuvioMobile](https://github.com/mbpictures/NuvioMobile), with improved TV casting over DLNA/UPnP, Google Cast and AirPlay. This fork is iOS only: the Android and desktop code has been removed. The project is in beta: features are tested as they are developed. See the compatibility table above for supported containers. Casting and subtitles over the three protocols have been checked on iPhone with physical receivers. Subtitle style follows the app settings while casting; some DLNA receivers ignore colour and size. Unsigned builds are available in [Releases](https://github.com/pablokbg/NuvioMobile/releases/latest).
 
 ## Licencia y créditos
 
