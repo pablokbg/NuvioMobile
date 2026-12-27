@@ -56,6 +56,7 @@
 - Reanudación desde la última posición de reproducción y cambio de protocolo sin perderla.
 - Control desde la aplicación y desde los controles multimedia del sistema.
 - Envío en segundo plano y con el dispositivo bloqueado, con controles en la pantalla de bloqueo aunque se cierre el reproductor.
+- Recuperación automática del envío en el mismo minuto si se interrumpe la conexión con el receptor durante menos de tres minutos.
 - Notificación de errores de conexión, formato y reproducción.
 
 ## Compatibilidad
@@ -68,7 +69,7 @@
 
 El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Las fuentes 4K de mayor tamaño pueden necesitar unos 100 Mbps sostenidos en la red local. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. El estilo se envía con los mecanismos estándar de cada protocolo, por lo que su aspecto final depende del receptor. En DLNA los dibuja la propia TV y algunas ignoran el color y el tamaño; si la TV también ofrece Google Cast o AirPlay, son preferibles para conservar el estilo. La tipografía, la sombra y el redondeo del fondo no se envían. En DLNA, cambiar los subtítulos o su estilo recarga el vídeo en la misma posición. En Google Cast se cambian sin interrumpir la reproducción; tras once cambios en un mismo envío, el siguiente recarga el vídeo. «Experimental» indica que la función está implementada, pero pendiente de validación.
 
-> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por los tres protocolos y los controles en la pantalla de bloqueo. El cambio de color de los subtítulos se ha comprobado en pantalla por Google Cast y AirPlay. También en iPhone, por Google Cast, se han comprobado el cambio de subtítulos sin recargar el vídeo, el cambio automático de fuente cuando la TV no admite 4K y el envío con el dispositivo bloqueado. Desde el simulador de iOS se han comprobado la reproducción en 4K por Google Cast y DLNA, el cambio de audio por Google Cast y el paso de DLNA a Google Cast.
+> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por los tres protocolos y los controles en la pantalla de bloqueo. El cambio de color de los subtítulos se ha comprobado en pantalla por Google Cast y AirPlay. También en iPhone, por Google Cast, se han comprobado el cambio de subtítulos sin recargar el vídeo, el cambio automático de fuente cuando la TV no admite 4K y el envío con el dispositivo bloqueado durante periodos cortos. En envíos largos con el dispositivo bloqueado, el vídeo podía detenerse a los pocos minutos; la corrección se ha comprobado en el simulador y está pendiente de confirmar en un iPhone. Desde el simulador de iOS se han comprobado la reproducción en 4K por Google Cast y DLNA, el cambio de audio por Google Cast y el paso de DLNA a Google Cast.
 
 ### Hoja de ruta
 
