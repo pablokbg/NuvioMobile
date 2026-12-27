@@ -50,8 +50,10 @@
 - Subtítulos en la TV: los elegidos en el reproductor, tanto los integrados en un MKV como los de un complemento, con su retraso. Se pueden cambiar durante el envío.
 - Estilo de los subtítulos en la TV: tamaño, color, fondo, opacidad y negrita. Los cambios hechos en el reproductor o en Ajustes se aplican durante el envío.
 - Barra de reproducción en la pantalla de inicio durante el envío, con pausa y acceso directo al reproductor.
-- Cambio automático a otra fuente de 1080p o inferior, en el mismo minuto, cuando el receptor rechaza la original o la red no alcanza la velocidad que necesita.
-- Reanudación desde la última posición de reproducción.
+- Envío de fuentes 4K a los receptores que las admiten.
+- Cambio automático a otra fuente de 1080p o inferior, sin perder la posición, cuando el receptor rechaza la original o la red no alcanza la velocidad que necesita.
+- Cambio de la pista de audio de un MKV durante el envío por Google Cast y AirPlay.
+- Reanudación desde la última posición de reproducción y cambio de protocolo sin perderla.
 - Control desde la aplicación y desde los controles multimedia del sistema.
 - Envío en segundo plano y con el dispositivo bloqueado, con controles en la pantalla de bloqueo aunque se cierre el reproductor.
 - Notificación de errores de conexión, formato y reproducción.
@@ -64,9 +66,9 @@
 | Google Cast | ✓ | ✓ | ✓ | ✓ |
 | AirPlay | Experimental | ✓ | Experimental | ✓ |
 
-El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. El estilo se envía con los mecanismos estándar de cada protocolo, por lo que su aspecto final depende del receptor. En DLNA los dibuja la propia TV y algunas ignoran el color y el tamaño; si la TV también ofrece Google Cast o AirPlay, son preferibles para conservar el estilo. La tipografía, la sombra y el redondeo del fondo no se envían. En DLNA, cambiar los subtítulos o su estilo recarga el vídeo en la misma posición. En Google Cast se cambian sin interrumpir la reproducción; tras once cambios en un mismo envío, el siguiente recarga el vídeo. «Experimental» indica que la función está implementada, pero pendiente de validación.
+El vídeo se transmite sin recodificar, por lo que el receptor debe admitir su códec y su resolución. En DLNA también debe admitir el códec de audio. Las fuentes 4K de mayor tamaño pueden necesitar unos 100 Mbps sostenidos en la red local. Solo se envían subtítulos de texto: no se admiten los de imagen (PGS, VobSub), los integrados en un MP4 ni los de fuentes HLS. El estilo se envía con los mecanismos estándar de cada protocolo, por lo que su aspecto final depende del receptor. En DLNA los dibuja la propia TV y algunas ignoran el color y el tamaño; si la TV también ofrece Google Cast o AirPlay, son preferibles para conservar el estilo. La tipografía, la sombra y el redondeo del fondo no se envían. En DLNA, cambiar los subtítulos o su estilo recarga el vídeo en la misma posición. En Google Cast se cambian sin interrumpir la reproducción; tras once cambios en un mismo envío, el siguiente recarga el vídeo. «Experimental» indica que la función está implementada, pero pendiente de validación.
 
-> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por los tres protocolos y los controles en la pantalla de bloqueo. El cambio de color de los subtítulos se ha comprobado en pantalla por Google Cast y AirPlay. El cambio de idioma y de tamaño sin recargar el vídeo se ha comprobado en pantalla por Google Cast, enviando desde el simulador de iOS.
+> **Estado de la validación.** En iPhone se han comprobado, con receptores físicos, el envío por DLNA, Google Cast y AirPlay, los subtítulos por los tres protocolos y los controles en la pantalla de bloqueo. El cambio de color de los subtítulos se ha comprobado en pantalla por Google Cast y AirPlay. El cambio de idioma y de tamaño sin recargar el vídeo se ha comprobado en pantalla por Google Cast, enviando desde el simulador de iOS. También desde el simulador se han comprobado la reproducción en 4K por Google Cast y DLNA, el cambio automático a 1080p, el cambio de audio por Google Cast y el paso de DLNA a Google Cast. La corrección del cierre de la aplicación al bloquear el iPhone durante un envío, incluida en la versión TV 10, está pendiente de confirmar en un iPhone.
 
 ### Hoja de ruta
 
