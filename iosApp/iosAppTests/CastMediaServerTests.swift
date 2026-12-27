@@ -1,4 +1,5 @@
 import Network
+import os
 import XCTest
 @testable import Nuvio
 
@@ -83,6 +84,13 @@ final class CastMediaServerTests: XCTestCase {
         XCTAssertEqual(data, media)
     }
 
+    func testRetriesABusySource() async throws {
+        let origin = try await OriginServer(media: media, busyResponses: 2)
+        defer { origin.stop() }
+        let source = await probe(origin.url, headers: ["X-Test": "yes"])
+        XCTAssertEqual(source?.total, Int64(media.count))
+    }
+
     func testRejectsOtherDevices() async throws {
         let origin = try await OriginServer(media: media)
         defer { origin.stop() }
@@ -127,12 +135,20 @@ private final class OriginServer {
     let url: URL
     private let listener: NWListener
 
-    init(media: Data, dropsAfter limit: Int = .max) async throws {
+    init(media: Data, dropsAfter limit: Int = .max, busyResponses: Int = 0) async throws {
+        let remaining = OSAllocatedUnfairLock(initialState: busyResponses)
         let listener = try NWListener(using: .tcp, on: .any)
         self.listener = listener
         listener.newConnectionHandler = { connection in
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
+                if remaining.withLock({ count in
+                    defer { count = max(0, count - 1) }
+                    return count > 0
+                }) {
+                    connection.send(content: Data("HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8), completion: .contentProcessed { _ in connection.cancel() })
+                    return
+                }
                 let request = String(decoding: data ?? Data(), as: UTF8.self)
                 let range = request.components(separatedBy: "\r\n").first { $0.lowercased().hasPrefix("range:") }?.dropFirst(6)
                 guard request.lowercased().contains("x-test: yes"),

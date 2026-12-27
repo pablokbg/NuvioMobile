@@ -11,13 +11,28 @@ struct CastMediaSource {
         headers: [String: String],
         fallbackType: String,
         session: URLSession,
+        retries: Int = 3,
         completion: @escaping (CastMediaSource?) -> Void
     ) {
         var request = URLRequest(url: url, timeoutInterval: 15)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        session.dataTask(with: request) { _, response, _ in
-            guard let response = response as? HTTPURLResponse, response.statusCode == 206,
+        session.dataTask(with: request) { _, response, error in
+            let response = response as? HTTPURLResponse
+            if retries > 0, isTemporary(response?.statusCode, error) {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
+                    probe(
+                        url: url,
+                        headers: headers,
+                        fallbackType: fallbackType,
+                        session: session,
+                        retries: retries - 1,
+                        completion: completion
+                    )
+                }
+                return
+            }
+            guard let response, response.statusCode == 206,
                   let total = HTTPByteRange.total(fromContentRange: response.value(forHTTPHeaderField: "Content-Range")),
                   total > 0 else {
                 completion(nil)
@@ -30,6 +45,11 @@ struct CastMediaSource {
                 contentType: contentType(response, fallback: fallbackType)
             ))
         }.resume()
+    }
+
+    private static func isTemporary(_ statusCode: Int?, _ error: Error?) -> Bool {
+        guard let statusCode else { return (error as? URLError)?.code != .timedOut }
+        return statusCode == 429 || (500...599).contains(statusCode)
     }
 
     var pathExtension: String {
