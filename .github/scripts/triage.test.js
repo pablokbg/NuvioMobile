@@ -3,7 +3,7 @@ const test = require("node:test");
 const { assess, triage, labelUnclassified, closeUnanswered } = require("./triage");
 
 const repo = { owner: "owner", repo: "repo" };
-const description = "Opening the details screen on Android shows two overlapping sets of tabs at the bottom of the screen.";
+const description = "Opening the details screen on iPad shows two overlapping sets of tabs at the bottom of the screen.";
 const question = "### Did the app crash or close unexpectedly?";
 const report = { number: 1, title: "[Bug]: Overlapping tabs", body: description, labels: [], state: "open" };
 
@@ -38,7 +38,7 @@ test("use the explicit crash answer first and recognize clear legacy crash repor
   assert.equal(missingLogs("The app crashes.\n" + question + "\nNo"), false);
   assert.equal(missingLogs("The app crashes.\n" + question + "\nNot sure"), false);
   assert.equal(missingLogs("The app crashes without warning."), true);
-  assert.equal(missingLogs("No crash on Android, but the app crashes on iOS."), true);
+  assert.equal(missingLogs("No crash on iPad, but the app crashes on iPhone."), true);
   assert.equal(missingLogs("The player force closes on launch."), true);
 });
 

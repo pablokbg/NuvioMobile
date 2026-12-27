@@ -107,7 +107,7 @@ To keep issues fixable, bug reports should include:
 
 - A short, specific issue title that describes the bug
 - App version (release version or commit hash)
-- Platform (Android / iOS / Desktop) + device model + OS version
+- Platform (iOS / Desktop) + device model + OS version
 - Install method (release build / TestFlight / CI / built from source)
 - Steps to reproduce (exact steps)
 - Expected vs actual behavior
@@ -118,12 +118,6 @@ Do not leave the title as just `[Bug]:` or another generic placeholder.
 Logs are optional for most issues, but they are **required** for crash / force-close reports.
 
 ### How to capture logs (optional)
-
-**Android:**
-
-```sh
-adb logcat -d | tail -n 300
-```
 
 **iOS:**
 

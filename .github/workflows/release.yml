@@ -65,142 +65,6 @@ jobs:
             echo "::warning::Skipping TestFlight upload — missing secrets: ${missing[*]}"
           fi
 
-  android:
-    name: Android release
-    runs-on: ubuntu-latest
-    needs: prepare
-    timeout-minutes: 60
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          fetch-depth: 1
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
-
-      - name: Write runtime config to local.properties
-        uses: ./.github/actions/write-runtime-config
-        with:
-          supabase-url: ${{ secrets.SUPABASE_URL }}
-          supabase-anon-key: ${{ secrets.SUPABASE_ANON_KEY }}
-          trakt-client-id: ${{ secrets.TRAKT_CLIENT_ID }}
-          trakt-client-secret: ${{ secrets.TRAKT_CLIENT_SECRET }}
-          trakt-redirect-uri: ${{ secrets.TRAKT_REDIRECT_URI }}
-          tmdb-api-key: ${{ secrets.TMDB_API_KEY }}
-          mdblist-client-id: ${{ secrets.MDBLIST_CLIENT_ID }}
-          introdb-api-url: ${{ secrets.INTRODB_API_URL }}
-          imdb-ratings-api-base-url: ${{ secrets.IMDB_RATINGS_API_BASE_URL }}
-          imdb-tapframe-api-base-url: ${{ secrets.IMDB_TAPFRAME_API_BASE_URL }}
-          contributions-url: ${{ secrets.CONTRIBUTIONS_URL }}
-          donations-base-url: ${{ secrets.DONATIONS_BASE_URL }}
-          donations-donate-url: ${{ secrets.DONATIONS_DONATE_URL }}
-
-      - name: Configure Android release signing
-        env:
-          KEYSTORE_BASE64: ${{ secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.NUVIO_RELEASE_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.NUVIO_RELEASE_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.NUVIO_RELEASE_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [[ -n "${KEYSTORE_BASE64:-}" ]]; then
-            keystore_path="$RUNNER_TEMP/nuvio-release.keystore"
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$keystore_path"
-            store_password="$KEYSTORE_PASSWORD"
-            key_alias="$KEY_ALIAS"
-            key_password="$KEY_PASSWORD"
-            echo "Using release keystore from secrets."
-          else
-            echo "::warning::Release signing secrets not set — generating an ephemeral debug-style keystore so the build can complete. APKs will not be installable over signed production builds."
-            keystore_path="$RUNNER_TEMP/nuvio-fallback.keystore"
-            store_password="android"
-            key_alias="androiddebugkey"
-            key_password="android"
-            keytool -genkeypair -v \
-              -keystore "$keystore_path" \
-              -storepass "$store_password" \
-              -keypass "$key_password" \
-              -alias "$key_alias" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
-          {
-            echo ""
-            echo "NUVIO_RELEASE_STORE_FILE=$keystore_path"
-            echo "NUVIO_RELEASE_STORE_PASSWORD=$store_password"
-            echo "NUVIO_RELEASE_KEY_ALIAS=$key_alias"
-            echo "NUVIO_RELEASE_KEY_PASSWORD=$key_password"
-          } >> local.properties
-
-      - name: Cap Gradle heap for Android release (16 GB runner)
-        run: |
-          set -euo pipefail
-          mkdir -p "$HOME/.gradle"
-          cat >> "$HOME/.gradle/gradle.properties" <<'EOF'
-          org.gradle.jvmargs=-Xmx8g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1g
-          kotlin.daemon.jvmargs=-Xmx4g
-          EOF
-          # Make sure no stale daemon is hanging around with the old args.
-          ./gradlew --stop || true
-
-      # Each distribution swaps composeApp's Android source dir, so the flavors
-      # are packaged by :androidApp in separate Gradle invocations.
-      - name: Build per-ABI release APKs (full)
-        run: |
-          ./gradlew \
-            :androidApp:assembleFullRelease \
-            -Pnuvio.android.distribution=full \
-            -Pnuvio.splitAbi=true \
-            --stacktrace
-
-      - name: Build per-ABI release APKs (playstore)
-        run: |
-          ./gradlew \
-            :androidApp:assemblePlaystoreRelease \
-            -Pnuvio.android.distribution=playstore \
-            -Pnuvio.splitAbi=true \
-            --stacktrace
-
-      - name: Stage and rename APK artifacts
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts
-          for flavor in full playstore; do
-            for abi in arm64-v8a armeabi-v7a x86_64; do
-              src=$(ls "androidApp/build/outputs/apk/${flavor}/release/androidApp-${flavor}-${abi}-release"*.apk 2>/dev/null | head -n1 || true)
-              if [[ -z "$src" ]]; then
-                echo "::error::Missing APK for ${flavor}/${abi}"
-                ls -la "androidApp/build/outputs/apk/${flavor}/release/" || true
-                exit 1
-              fi
-              dest="artifacts/Nuvio-${VERSION}-android-${flavor}-${abi}.apk"
-              cp "$src" "$dest"
-              echo "  $src -> $dest"
-            done
-          done
-          ls -la artifacts/
-
-      - name: Upload Android APK artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-apks
-          path: artifacts/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
   ios:
     name: iOS release
     runs-on: xcode-27
@@ -803,19 +667,13 @@ jobs:
   release:
     name: Publish GitHub release
     runs-on: ubuntu-latest
-    needs: [prepare, android, ios, windows, macos, linux]
+    needs: [prepare, ios, windows, macos, linux]
     timeout-minutes: 15
     steps:
       - name: Checkout (full history for changelog)
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Download Android artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: android-apks
-          path: release-assets/
 
       - name: Download iOS artifact
         uses: actions/download-artifact@v4
@@ -886,18 +744,9 @@ jobs:
             echo
             echo "### Mobile downloads"
             echo
-            echo "| Architecture | Android (Full) | Android (Play Store) | iOS |"
-            echo "| --- | --- | --- | --- |"
-            printf '| arm64 | %s | %s | %s |\n' \
-              "$(link "Nuvio-${VERSION}-android-full-arm64-v8a.apk" "APK")" \
-              "$(link "Nuvio-${VERSION}-android-playstore-arm64-v8a.apk" "APK")" \
-              "$(link "Nuvio-${VERSION}-ios.ipa" "IPA")"
-            printf '| armeabi-v7a | %s | %s | — |\n' \
-              "$(link "Nuvio-${VERSION}-android-full-armeabi-v7a.apk" "APK")" \
-              "$(link "Nuvio-${VERSION}-android-playstore-armeabi-v7a.apk" "APK")"
-            printf '| x86_64 | %s | %s | — |\n' \
-              "$(link "Nuvio-${VERSION}-android-full-x86_64.apk" "APK")" \
-              "$(link "Nuvio-${VERSION}-android-playstore-x86_64.apk" "APK")"
+            echo "| Architecture | iOS |"
+            echo "| --- | --- |"
+            printf '| arm64 | %s |\n' "$(link "Nuvio-${VERSION}-ios.ipa" "IPA")"
             echo
             echo "### Desktop downloads"
             echo
@@ -926,7 +775,6 @@ jobs:
             echo
             echo "### Notes"
             echo
-            echo "- **Android (Full)** is the sideload-distribution flavor with the full feature set. **Android (Play Store)** matches the Play Store-distribution flavor."
             echo "- The iOS .ipa is **unsigned** — install with AltStore, Sideloadly, or another sideloading tool."
             echo "- **macOS:** pick **Apple Silicon** for M-series Macs or **Intel** for older Macs — installing the wrong one fails with \"is not supported on this Mac\". The Intel build also runs on Apple Silicon via Rosetta."
             echo "- The Windows MSI/EXE and the macOS DMGs are unsigned. Windows SmartScreen / macOS Gatekeeper may warn on first launch. On macOS, if you see \"app is damaged\", clear the quarantine flag: \`xattr -dr com.apple.quarantine /Applications/Nuvio.app\`."
@@ -943,7 +791,6 @@ jobs:
           body_path: release-notes.md
           prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
           files: |
-            release-assets/*.apk
             release-assets/*.ipa
             release-assets/*.msi
             release-assets/*.exe

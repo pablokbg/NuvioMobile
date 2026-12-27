@@ -112,7 +112,7 @@ La IPA se distribuye sin firmar y sin claves de servicios externos; las funcione
 
 ## Compilación
 
-**Requisitos:** macOS, Xcode 27, Java 17, CocoaPods y `ANDROID_HOME` definido (puede apuntar a un directorio vacío).
+**Requisitos:** macOS, Xcode 27, Java 17 y CocoaPods.
 
 ```bash
 git clone --recurse-submodules https://github.com/pablokbg/NuvioMobile.git

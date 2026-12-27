@@ -2,16 +2,13 @@ from pathlib import Path
 import json
 import shutil
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont
 
 from generate_logo_colorways import THEME_VARIANTS, VARIANTS as COLORWAY_VARIANTS, recolor
 
 
 ROOT = Path(__file__).resolve().parents[1]
 COLORWAYS = ROOT / "asset/Logo Colorways - Black"
-ANDROID_RES = ROOT / "composeApp/src/androidMain/res"
-ANDROID_THEMES = ANDROID_RES / "values/themes.xml"
-ANDROID_SPLASH = ANDROID_RES / "drawable-nodpi"
 COMPOSE_DRAWABLE = ROOT / "composeApp/src/commonMain/composeResources/drawable"
 SPLASH_ANIMATION = ROOT / "composeApp/src/commonMain/composeResources/files/splash.json"
 IOS_ASSETS = ROOT / "iosApp/iosApp/Assets.xcassets"
@@ -58,15 +55,6 @@ SHORTLIST_KEYS = {
 }
 
 VARIANTS = [variant for variant in ALL_VARIANTS if variant[0] in SHORTLIST_KEYS]
-
-DENSITIES = {
-    "mdpi": 1.0,
-    "hdpi": 1.5,
-    "xhdpi": 2.0,
-    "xxhdpi": 3.0,
-    "xxxhdpi": 4.0,
-}
-
 
 def resized(image: Image.Image, size: int) -> Image.Image:
     return image.resize((size, size), Image.Resampling.LANCZOS)
@@ -122,11 +110,6 @@ def wordmark_for(image: Image.Image) -> Image.Image:
     return canvas
 
 
-def save_webp(image: Image.Image, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(path, "WEBP", lossless=True, method=6)
-
-
 def colorway(key: str) -> dict:
     slug = key.replace("_", "-")
     return next(
@@ -134,17 +117,6 @@ def colorway(key: str) -> dict:
         for variant in COLORWAY_VARIANTS + THEME_VARIANTS
         if variant["slug"] in (slug, f"{slug}-on-black")
     )
-
-
-def launch_icon(key: str) -> Image.Image:
-    icon_dp = 288
-    symbol_dp = 220
-    with Image.open(COMPOSE_DRAWABLE / "launch_symbol.png") as source:
-        symbol = source.convert("RGBA")
-    if key != "original":
-        symbol = recolor(symbol, colorway(key))
-    inset = round(symbol.width * (icon_dp - symbol_dp) / (2 * symbol_dp))
-    return ImageOps.expand(symbol, border=inset)
 
 
 def animation_colors(node, found: list) -> list:
@@ -180,21 +152,6 @@ def launch_animation(key: str) -> str:
     return json.dumps(animation, separators=(",", ":"))
 
 
-def round_icon(image: Image.Image) -> Image.Image:
-    rgba = image.convert("RGBA")
-    mask = Image.new("L", rgba.size, 0)
-    ImageDraw.Draw(mask).ellipse((0, 0, rgba.width - 1, rgba.height - 1), fill=255)
-    rgba.putalpha(mask)
-    return rgba
-
-
-def monochrome_icon(image: Image.Image) -> Image.Image:
-    rgba = image.convert("RGBA")
-    white = Image.new("RGBA", rgba.size, (255, 255, 255, 0))
-    white.putalpha(rgba.getchannel("A"))
-    return white
-
-
 def ios_contents() -> dict:
     return {
         "images": [
@@ -224,61 +181,13 @@ def ios_contents() -> dict:
     }
 
 
-def adaptive_icon_contents(foreground_name: str) -> str:
-    return f"""<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/app_icon_background" />
-    <foreground android:drawable="@mipmap/{foreground_name}" />
-    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
-</adaptive-icon>
-"""
-
-
-def splash_theme_name(ios_name: str) -> str:
-    if ios_name == "AppIcon":
-        return "Theme.Nuvio.Splash"
-    return f"Theme.Nuvio.Splash.{ios_name.removeprefix('AppIcon')}"
-
-
-def theme_contents() -> str:
-    alternate_themes = "\n\n".join(
-        f"""    <style name="{splash_theme_name(ios_name)}" parent="@style/Theme.Nuvio.Splash">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo_{key}</item>
-    </style>"""
-        for key, _, ios_name, _ in VARIANTS[1:]
-    )
-    return f"""<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.Nuvio" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/nuvio_background</item>
-    </style>
-
-    <style name="Theme.Nuvio.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/nuvio_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
-        <item name="postSplashScreenTheme">@style/Theme.Nuvio</item>
-    </style>
-
-{alternate_themes}
-</resources>
-"""
-
-
 def remove_retired_assets() -> None:
     for key, _, ios_name, _ in ALL_VARIANTS:
         if key in SHORTLIST_KEYS:
             continue
         (COMPOSE_DRAWABLE / f"app_icon_{key}.png").unlink(missing_ok=True)
         (COMPOSE_DRAWABLE / f"app_logo_wordmark_{key}.png").unlink(missing_ok=True)
-        (ANDROID_SPLASH / f"ic_splash_logo_{key}.webp").unlink(missing_ok=True)
         SPLASH_ANIMATION.with_name(f"splash_{key}.json").unlink(missing_ok=True)
-        (ANDROID_RES / "mipmap-anydpi-v26" / f"ic_launcher_{key}.xml").unlink(
-            missing_ok=True,
-        )
-        for density in DENSITIES:
-            directory = ANDROID_RES / f"mipmap-{density}"
-            (directory / f"ic_launcher_{key}.webp").unlink(missing_ok=True)
-            (directory / f"ic_launcher_{key}_foreground.webp").unlink(missing_ok=True)
         shutil.rmtree(IOS_ASSETS / f"{ios_name}.appiconset", ignore_errors=True)
 
 
@@ -335,26 +244,14 @@ def generate() -> None:
     for key, filename, ios_name, label in VARIANTS:
         transparent = Image.open(COLORWAYS / "transparent" / filename).convert("RGBA")
         expanded = expanded_logo(transparent, max_width_ratio=0.70, max_height_ratio=0.74)
-        adaptive = expanded_logo(transparent, max_width_ratio=0.52, max_height_ratio=0.55)
         black = on_black(expanded)
-        launcher_name = "ic_launcher" if key == "original" else f"ic_launcher_{key}"
-        foreground_name = f"{launcher_name}_foreground"
-        splash_name = "ic_splash_logo" if key == "original" else f"ic_splash_logo_{key}"
         previews.append((label, black))
 
-        save_webp(launch_icon(key), ANDROID_SPLASH / f"{splash_name}.webp")
         if key != "original":
             SPLASH_ANIMATION.with_name(f"splash_{key}.json").write_text(
                 launch_animation(key),
                 encoding="utf-8",
             )
-
-        adaptive_directory = ANDROID_RES / "mipmap-anydpi-v26"
-        adaptive_directory.mkdir(parents=True, exist_ok=True)
-        (adaptive_directory / f"{launcher_name}.xml").write_text(
-            adaptive_icon_contents(foreground_name),
-            encoding="utf-8",
-        )
 
         resized(black, 256).save(
             COMPOSE_DRAWABLE / f"app_icon_{key}.png",
@@ -375,28 +272,7 @@ def generate() -> None:
             encoding="utf-8",
         )
 
-        for density, scale in DENSITIES.items():
-            directory = ANDROID_RES / f"mipmap-{density}"
-            legacy_size = round(48 * scale)
-            foreground_size = round(108 * scale)
-            save_webp(resized(black, legacy_size), directory / f"{launcher_name}.webp")
-            save_webp(
-                resized(adaptive, foreground_size),
-                directory / f"{foreground_name}.webp",
-            )
-
-            if key == "original":
-                save_webp(
-                    round_icon(resized(black, legacy_size)),
-                    directory / "ic_launcher_round.webp",
-                )
-                save_webp(
-                    resized(monochrome_icon(adaptive), foreground_size),
-                    directory / "ic_launcher_monochrome.webp",
-                )
-
     generate_preview_board(previews)
-    ANDROID_THEMES.write_text(theme_contents(), encoding="utf-8")
 
 
 if __name__ == "__main__":

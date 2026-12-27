@@ -12,7 +12,7 @@ if [[ ! -f "${repository_root}/MPVKit/Package.swift" ]]; then
     git -C "${repository_root}" submodule update --init --depth 1 MPVKit
 fi
 
-# The Usenet engine as a static library (iOS apps cannot start its Android sidecar process).
+# The Usenet engine as a static library.
 usenet_engine_tag=usenet-ios-cbd2eff07c6471de
 usenet_engine_checksum=95110b24042b505b1a6fd5c3d228c584d5755eccffdf5a8ca4726358a4e78ad7
 usenet_engine_repository="${NUVIO_USENET_ENGINE_REPOSITORY:-NuvioMedia/nuvio-usenet-engine}"
