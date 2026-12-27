@@ -12,6 +12,32 @@
 
 </div>
 
+## Envío a la TV
+
+<table align="center">
+  <tr>
+    <td align="center" width="33%"><img src="./Docs/screenshots/inicio.png" alt="Pantalla de inicio con el botón de envío" /></td>
+    <td align="center" width="33%"><img src="./Docs/screenshots/receptores.png" alt="Lista de receptores por AirPlay, DLNA y Google Cast" /></td>
+    <td align="center" width="33%"><img src="./Docs/screenshots/barra.png" alt="Barra de reproducción en Inicio durante el envío" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Botón de envío</b><br />Disponible en la pantalla de inicio</td>
+    <td align="center"><b>Receptores</b><br />AirPlay, DLNA y Google Cast en una misma lista</td>
+    <td align="center"><b>Durante el envío</b><br />Progreso, pausa y vuelta al reproductor</td>
+  </tr>
+</table>
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%"><img src="./Docs/screenshots/reproductor.png" alt="Controles del reproductor durante el envío" /></td>
+    <td align="center" width="50%"><img src="./Docs/screenshots/subtitulos.png" alt="Selección de subtítulos y colores durante el envío" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Control desde el iPhone</b><br />Pausa, avance, audio y fuentes</td>
+    <td align="center"><b>Subtítulos</b><br />Idioma, tamaño y colores sin salir del reproductor</td>
+  </tr>
+</table>
+
 ## Características
 
 - Detección automática de receptores en la red local.
@@ -78,5 +104,7 @@ Unofficial fork of [Nuvio](https://github.com/NuvioMedia/NuvioMobile), based on 
 ## Licencia y créditos
 
 Distribuido bajo licencia [GPL-3.0](./LICENSE). Nuvio, su nombre y su logotipo pertenecen a [NuvioMedia](https://github.com/NuvioMedia/NuvioMobile).
+
+Las capturas se han realizado en el simulador de iOS con un receptor de demostración. Muestran material adaptado de *Sintel*, *Tears of Steel* y *Big Buck Bunny* ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)) y de *Spring*, *Cosmos Laundromat* y *Charge* ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), © Blender Foundation / Blender Studio.
 
 Nuvio no aloja ni distribuye contenido. Consulta el [aviso legal](https://nuvioapp.space/legal).
