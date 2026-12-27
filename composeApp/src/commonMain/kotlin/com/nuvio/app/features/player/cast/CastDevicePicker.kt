@@ -122,7 +122,7 @@ fun CastDevicePicker(
                             .verticalScroll(rememberScrollState()),
                     ) {
                         devices.forEach { device ->
-                            val isConnected = device.name == connectedName
+                            val isConnected = controller.isConnectedTo(device)
                             CastDeviceRow(
                                 device = device,
                                 isConnected = isConnected,

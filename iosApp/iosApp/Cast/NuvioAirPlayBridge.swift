@@ -98,6 +98,10 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         }
     }
 
+    func getConnectedDeviceId() -> String {
+        phase == .connected || phase == .casting ? Self.deviceId : ""
+    }
+
     func getConnectedDeviceName() -> String {
         phase == .connected || phase == .casting ? routeName : ""
     }

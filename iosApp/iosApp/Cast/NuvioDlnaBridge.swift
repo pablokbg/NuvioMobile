@@ -313,6 +313,10 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         queue.sync { connected != nil ? 3 : 1 }
     }
 
+    func getConnectedDeviceId() -> String {
+        queue.sync { connected.map { dlnaPrefix + $0.udn } ?? "" }
+    }
+
     func getConnectedDeviceName() -> String {
         queue.sync { connected?.name ?? "" }
     }

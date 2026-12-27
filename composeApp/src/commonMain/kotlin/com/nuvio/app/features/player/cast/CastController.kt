@@ -36,6 +36,8 @@ interface CastController {
     val currentRequest: CastMediaRequest?
         get() = null
 
+    fun isConnectedTo(device: CastDevice): Boolean = device.name == connectedDeviceName
+
     fun isPlayingContent(contentId: String): Boolean = isCasting
 
     fun isPlayingSource(contentId: String, sourceKey: String): Boolean = isPlayingContent(contentId)

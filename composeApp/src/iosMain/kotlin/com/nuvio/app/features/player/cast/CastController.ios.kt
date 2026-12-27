@@ -49,6 +49,7 @@ interface NuvioCastBridge {
 
     /** 0 = Unavailable, 1 = NotConnected, 2 = Connecting, 3 = Connected. */
     fun getConnectionState(): Int
+    fun getConnectedDeviceId(): String
     fun getConnectedDeviceName(): String
 
     fun loadMedia(
@@ -164,6 +165,8 @@ private class IosCastController(
     override var connectedDeviceName by mutableStateOf<String?>(null)
         private set
 
+    private var connectedDeviceId by mutableStateOf<String?>(null)
+
     override var isCasting by mutableStateOf(false)
         private set
 
@@ -181,6 +184,8 @@ private class IosCastController(
         bridge.setListener(listener)
         sync()
     }
+
+    override fun isConnectedTo(device: CastDevice): Boolean = device.id == connectedDeviceId
 
     override fun isPlayingContent(contentId: String): Boolean = isCasting && currentRequest?.contentId == contentId
 
@@ -241,6 +246,7 @@ private class IosCastController(
 
     private fun sync() {
         connectionState = mapState(bridge.getConnectionState())
+        connectedDeviceId = bridge.getConnectedDeviceId().ifBlank { null }
         connectedDeviceName = bridge.getConnectedDeviceName().ifBlank { null }
         isCasting = bridge.isCasting()
         playbackSnapshot = CastPlaybackSnapshot(
@@ -338,6 +344,8 @@ private class CombinedIosCastController(
                 backends.forEach { it.setSubtitleStyle(style) }
             }
     }
+
+    override fun isConnectedTo(device: CastDevice): Boolean = active?.isConnectedTo(device) == true
 
     override fun isPlayingContent(contentId: String): Boolean = active?.isPlayingContent(contentId) == true
 

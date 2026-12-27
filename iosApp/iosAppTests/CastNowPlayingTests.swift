@@ -145,6 +145,7 @@ private final class FakeCastBridge: NSObject, NuvioCastBridge {
     func connect(deviceId: String) {}
     func disconnect() {}
     func getConnectionState() -> Int32 { 3 }
+    func getConnectedDeviceId() -> String { "" }
     func getConnectedDeviceName() -> String { "" }
     func play() {}
     func pause() {}
