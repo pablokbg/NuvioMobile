@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SELECTION_TIMEOUT_MS = 5_000L
+private const val SWITCHABLE_SELECTION_TIMEOUT_MS = 2_000L
 private const val CHANGE_DEBOUNCE_MS = 1_000L
 private const val JOIN_TIMEOUT_MS = 20_000L
 private const val TRACK_POLL_MS = 500L
@@ -27,8 +28,9 @@ internal val PlayerScreenRuntime.selectedCastSubtitles: CastSubtitles?
         )
     }
 
-private val PlayerScreenRuntime.isSubtitleSelectionSettled: Boolean
-    get() = preferredSubtitleSelectionApplied || isUserExplicitSubtitleSelection
+internal val PlayerScreenRuntime.isSubtitleSelectionSettled: Boolean
+    get() = (preferredSubtitleSelectionApplied || isUserExplicitSubtitleSelection) &&
+        lastResetPlaybackIdentity == activePlaybackKey
 
 private val PlayerScreenRuntime.mayUseSubtitles: Boolean
     get() = playerSettingsUiState.preferredSubtitleLanguage != SubtitleLanguageOption.NONE ||
@@ -37,9 +39,10 @@ private val PlayerScreenRuntime.mayUseSubtitles: Boolean
             else -> false
         }
 
-internal suspend fun PlayerScreenRuntime.awaitCastSubtitleSelection() {
+internal suspend fun PlayerScreenRuntime.awaitCastSubtitleSelection(cast: CastController) {
     if (isSubtitleSelectionSettled || !mayUseSubtitles) return
-    withTimeoutOrNull(SELECTION_TIMEOUT_MS) { snapshotFlow { isSubtitleSelectionSettled }.first { it } }
+    val timeoutMs = if (cast.switchesSubtitlesInPlace) SWITCHABLE_SELECTION_TIMEOUT_MS else SELECTION_TIMEOUT_MS
+    withTimeoutOrNull(timeoutMs) { snapshotFlow { isSubtitleSelectionSettled }.first { it } }
 }
 
 private fun PlayerScreenRuntime.adoptReceiverSubtitles(subtitles: CastSubtitles?) {

@@ -2713,6 +2713,8 @@
     <string name="cast_error_connection">Couldn't connect to the TV.</string>
     <string name="cast_error_unsupported">The TV can't play this video format.</string>
     <string name="cast_trying_other_source">The TV can't play this source. Trying another one…</string>
+    <string name="cast_trying_lighter_source">This video is too heavy for the connection. Trying a lighter one…</string>
+    <string name="cast_error_slow">The connection can't keep up with this video. Choose a lighter source.</string>
     <string name="cast_error_playback">The TV rejected the video or couldn't open it.</string>
     <string name="cast_error_no_video">The TV connected but isn't showing the video.</string>
     <string name="cast_error_subtitles">These subtitles can't be sent to the TV.</string>

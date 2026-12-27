@@ -36,6 +36,9 @@ interface CastController {
     val currentRequest: CastMediaRequest?
         get() = null
 
+    val switchesSubtitlesInPlace: Boolean
+        get() = false
+
     fun isConnectedTo(device: CastDevice): Boolean = device.name == connectedDeviceName
 
     fun isPlayingContent(contentId: String): Boolean = isCasting

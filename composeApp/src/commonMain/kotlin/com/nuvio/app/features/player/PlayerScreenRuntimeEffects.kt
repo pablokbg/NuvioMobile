@@ -46,6 +46,7 @@ import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import com.nuvio.app.features.watching.application.WatchingState
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -434,6 +435,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         }
 
         controller.seekTo(targetPositionMs)
+        activeInitialPositionMs = targetPositionMs
+        initialSeekMark = TimeSource.Monotonic.markNow()
         initialSeekApplied = true
     }
 
@@ -444,6 +447,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
     DisposableEffect(activeSourceUrl) {
         val effectSourceUrl = activeSourceUrl
         onDispose {
+            if (castController?.isPlayingSource(playbackSession.videoId, effectSourceUrl) == true) return@onDispose
             ServerPlayback.stop(effectSourceUrl)
             // Only the session that still plays this URL is closed; a newer one keeps playing.
             UsenetPlayback.release(effectSourceUrl)
@@ -476,7 +480,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
                 PlayerLaunchStore.markExited(launchId)
             }
             playerController?.clearNowPlayingInfo()
-            P2pStreamingEngine.shutdown()
+            if (!isActivePlaybackOnReceiver) P2pStreamingEngine.shutdown()
             cancelNextEpisodePreload()
             PlayerStreamsRepository.clearAll()
         }
@@ -762,8 +766,8 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             }
         }
         val controller = playerController
-        if (current != null && controller != null &&
-            playerControllerSourceUrl == activeSourceUrl &&
+        if (current != null &&
+            (isActivePlaybackOnReceiver || controller != null && playerControllerSourceUrl == activeSourceUrl) &&
             playerSettingsUiState.skipIntroEnabled && playbackSnapshot.isPlaying &&
             !isScrubbingTimeline && initialSeekApplied && !isPartyControlLocked &&
             current.shouldAutoSkip(playerSettingsUiState.autoSkipSegmentTypes) &&
@@ -774,7 +778,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             val seekPositionMs = if (durationMs > 0L) rawMs.coerceAtMost(durationMs - 1) else rawMs
             val notification = current.autoSkipNotificationMessage(seekPositionMs)
             autoSkippedIntervals.add(current)
-            controller.seekTo(seekPositionMs)
+            seekActivePlayerTo(seekPositionMs)
             scheduleProgressSyncAfterSeek()
             publishPartyPlayback(positionMs = seekPositionMs)
             skipIntervalDismissed = true

@@ -36,6 +36,7 @@ import com.nuvio.app.features.p2p.P2pStreamingState
 import com.nuvio.app.features.party.PartyRepository
 import com.nuvio.app.features.p2p.formatP2pMegabytes
 import com.nuvio.app.features.p2p.formatP2pSpeed
+import com.nuvio.app.features.player.cast.CastConnectionState
 import com.nuvio.app.features.player.cast.CastDevicePicker
 import com.nuvio.app.features.player.cast.CastingOverlay
 import com.nuvio.app.features.player.skip.internalSkipAction
@@ -239,7 +240,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     externalSubtitles = externalSubtitles,
                     streamType = activeStreamType,
                     modifier = videoModifier,
-                    playWhenReady = shouldPlay,
+                    playWhenReady = shouldPlay && castController?.connectionState != CastConnectionState.Connected,
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
                     initialProgressFraction = activeInitialProgressFraction,
                     initialPositionRequestKey = initialPositionRequestKey,
@@ -268,6 +269,10 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     },
                     onError = { message ->
                         if (!active.value || playbackKey != activePlaybackKey) return@PlatformPlayerSurface
+                        if (message != null && isActivePlaybackOnReceiver) {
+                            hasLocalErrorWhileCasting = true
+                            return@PlatformPlayerSurface
+                        }
                         if (message != null && tryRefreshExpiredLinkAfterError(message)) {
                             return@PlatformPlayerSurface
                         }
@@ -703,6 +708,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
                 selectedAudioIndex = index
                 persistAudioPreference(audioTracks.firstOrNull { it.index == index })
                 playerController?.selectAudioTrack(index)
+                castSelectedAudio()
             }
             scope.launch {
                 kotlinx.coroutines.delay(200)

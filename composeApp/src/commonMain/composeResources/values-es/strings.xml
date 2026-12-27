@@ -419,7 +419,7 @@
     <string name="compose_player_audio_tracks">Pistas de audio</string>
     <string name="compose_player_audio">Audio</string>
     <string name="compose_player_auto_sync">Sincronización automática</string>
-    <string name="compose_player_bold">Atrevido</string>
+    <string name="compose_player_bold">Negrita</string>
     <string name="compose_player_built_in">Integrado</string>
     <string name="compose_player_bottom_offset">Desplazamiento inferior</string>
     <string name="compose_player_capture_line">Captura</string>
@@ -1189,7 +1189,7 @@
     <string name="settings_playback_parental_guide">Avisos de contenido</string>
     <string name="settings_playback_parental_guide_description">Mostrar aviso de clasificación por edades al iniciar la reproducción.</string>
     <string name="settings_playback_subtitle_background_color">Color de fondo</string>
-    <string name="settings_playback_subtitle_bold">Atrevido</string>
+    <string name="settings_playback_subtitle_bold">Negrita</string>
     <string name="settings_playback_subtitle_bold_description">Usa una fuente de subtítulos más gruesa (negrita).</string>
     <string name="settings_playback_subtitle_color_transparent">Transparente</string>
     <string name="settings_playback_subtitle_outline">Describir</string>
@@ -2568,6 +2568,8 @@
     <string name="cast_error_connection">No se pudo conectar con la tele.</string>
     <string name="cast_error_unsupported">La tele no puede reproducir este formato de vídeo.</string>
     <string name="cast_trying_other_source">La tele no admite esta fuente. Probando con otra…</string>
+    <string name="cast_trying_lighter_source">Este vídeo pesa demasiado para la conexión. Probando otro más ligero…</string>
+    <string name="cast_error_slow">La conexión no da para este vídeo. Elige una fuente más ligera.</string>
     <string name="cast_error_playback">La tele ha rechazado el vídeo o no ha podido abrirlo.</string>
     <string name="cast_error_no_video">La tele se ha conectado, pero no muestra el vídeo.</string>
     <string name="cast_error_subtitles">Estos subtítulos no se pueden enviar a la tele.</string>

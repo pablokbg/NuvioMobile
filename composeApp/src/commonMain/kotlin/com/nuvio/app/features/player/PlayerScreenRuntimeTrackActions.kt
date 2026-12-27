@@ -178,6 +178,7 @@ internal fun PlayerScreenRuntime.refreshTracks() {
     val previousAudioIndex = selectedAudioIndex
     audioTracks = ctrl.getAudioTracks()
     subtitleTracks = ctrl.getSubtitleTracks()
+    if (playerControllerSourceUrl == activeSourceUrl) tracksPlaybackKey = activePlaybackKey
     val selectedAudio = audioTracks.firstOrNull { it.isSelected }
     if (selectedAudio != null) selectedAudioIndex = selectedAudio.index
     val selectedSub = subtitleTracks.firstOrNull { it.isSelected }

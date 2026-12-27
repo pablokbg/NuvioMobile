@@ -52,6 +52,21 @@ class CastSourceFallbackTest {
     }
 
     @Test
+    fun readsTheSizeFromTheLabel() {
+        assertEquals(110_600_000_000L, stream("4K 110.6 GB").castSizeBytes)
+        assertEquals(7_500_000_000L, stream("1080p 💾 7,5 GiB").castSizeBytes)
+        assertEquals(900_000_000L, stream("720p 900MB").castSizeBytes)
+        assertNull(stream("1080p 24 Mb/s").castSizeBytes)
+    }
+
+    @Test
+    fun aSlowSourceIsReplacedByALighterOne() {
+        val heavy = stream("1080p 33.1 GB")
+        val light = stream("1080p 7.5 GB")
+        assertEquals(light, nextCastSource(listOf(heavy, light), { false }, "a", maxSizeBytes = 20_000_000_000L))
+    }
+
+    @Test
     fun ignoresSourcesWithoutADirectLink() {
         val torrent = stream("1080p", url = "magnet:?xt=urn:btih:abc")
         assertNull(next(torrent))

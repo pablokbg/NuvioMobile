@@ -15,6 +15,7 @@ enum class CastFailure(val code: Int) {
     NoVideo(4),
     SourceRejected(5),
     Subtitles(6),
+    SourceTooSlow(7),
     ;
 
     companion object {

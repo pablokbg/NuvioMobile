@@ -40,7 +40,7 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
     snapshot: PlayerPlaybackSnapshot,
     playbackKey: PlaybackKey = activePlaybackKey,
 ): Boolean {
-    if (playbackKey != activePlaybackKey || castController?.isCasting == true) return false
+    if (playbackKey != activePlaybackKey || isActivePlaybackOnReceiver) return false
     val reported = if (partyRateNudge != null) snapshot.copy(playbackSpeed = partyBaseRate()) else snapshot
     playbackSnapshot = if (reported.durationMs <= 0L && playbackSnapshotKey == playbackKey) {
         reported.copy(durationMs = playbackSnapshot.durationMs)
@@ -59,6 +59,9 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
     }
     return true
 }
+
+internal val PlayerScreenRuntime.isActivePlaybackOnReceiver: Boolean
+    get() = castController?.isPlayingContent(playbackSession.videoId) == true
 
 internal val PlayerScreenRuntime.activePlaybackIdentity: String
     get() = activeTorrentInfoHash

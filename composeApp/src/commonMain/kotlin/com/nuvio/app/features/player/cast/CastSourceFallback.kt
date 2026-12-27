@@ -27,6 +27,16 @@ internal val StreamItem.castVideoHeight: Int?
         }
     }
 
+private val sizePattern = Regex("""(?<![\d.,])(\d{1,4}(?:[.,]\d{1,3})?)\s?(gi?b|mi?b)(?![a-z/])""")
+
+internal val StreamItem.castSizeBytes: Long?
+    get() = behaviorHints.videoSize ?: listOfNotNull(name, title, description).firstNotNullOfOrNull { label ->
+        sizePattern.find(label.lowercase())?.let { match ->
+            val unit = if (match.groupValues[2].startsWith("g")) 1_000_000_000L else 1_000_000L
+            match.groupValues[1].replace(',', '.').toDoubleOrNull()?.let { (it * unit).toLong() }
+        }
+    }
+
 internal val StreamItem.canBeCast: Boolean
     get() = !needsServerPreparation && !isUsenet &&
         (playableDirectUrl != null || isDirectDebridStream || isCachedDebridTorrentStream)
@@ -35,9 +45,11 @@ internal fun nextCastSource(
     streams: List<StreamItem>,
     isTried: (StreamItem) -> Boolean,
     failedAddonId: String?,
+    maxSizeBytes: Long? = null,
 ): StreamItem? = streams
     .filter { stream ->
-        stream.canBeCast && !isTried(stream) && (stream.castVideoHeight ?: 0) <= MAX_FALLBACK_HEIGHT
+        stream.canBeCast && !isTried(stream) && (stream.castVideoHeight ?: 0) <= MAX_FALLBACK_HEIGHT &&
+            (maxSizeBytes == null || (stream.castSizeBytes ?: 0L) <= maxSizeBytes)
     }
     .minWithOrNull(
         compareBy(

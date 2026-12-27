@@ -50,6 +50,8 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import com.nuvio.app.features.p2p.P2pStreamingEngine
+import com.nuvio.app.features.servers.ServerPlayback
 import com.nuvio.app.features.simkl.SimklSyncRepository
 import com.nuvio.app.features.simkl.SimklMutationRepository
 import com.nuvio.app.features.simkl.activeRewatchSessionId
@@ -169,6 +171,7 @@ import com.nuvio.app.features.player.prepareExternalPlayerLaunch
 import com.nuvio.app.features.player.LockPlayerToLandscape
 import com.nuvio.app.features.player.HidePlayerSystemBars
 import com.nuvio.app.features.player.cast.CastFailuresOutsidePlayer
+import com.nuvio.app.features.player.cast.CastProgressOutsidePlayer
 import com.nuvio.app.features.player.cast.CastPlayerReturn
 import com.nuvio.app.features.player.cast.isCastPlaybackBarVisible
 import com.nuvio.app.features.player.cast.CastHomeControl
@@ -2352,6 +2355,11 @@ internal fun MainAppContent(
             }
 
             CastFailuresOutsidePlayer()
+            CastProgressOutsidePlayer { sourceUrl ->
+                ServerPlayback.stop(sourceUrl)
+                UsenetPlayback.release(sourceUrl)
+                P2pStreamingEngine.shutdown()
+            }
 
             NuvioToastHost(
                 modifier = Modifier

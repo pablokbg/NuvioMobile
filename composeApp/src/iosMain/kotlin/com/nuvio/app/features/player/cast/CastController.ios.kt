@@ -345,6 +345,9 @@ private class CombinedIosCastController(
             }
     }
 
+    override val switchesSubtitlesInPlace: Boolean
+        get() = cast != null && active === cast
+
     override fun isConnectedTo(device: CastDevice): Boolean = active?.isConnectedTo(device) == true
 
     override fun isPlayingContent(contentId: String): Boolean = active?.isPlayingContent(contentId) == true
@@ -364,7 +367,7 @@ private class CombinedIosCastController(
             device.id.startsWith(DLNA_ID_PREFIX) -> dlna
             else -> cast
         }
-        backends.filter { it !== target && it.connectionState == CastConnectionState.Connected }
+        backends.filter { it !== target && it.connectionState in setOf(CastConnectionState.Connected, CastConnectionState.Connecting) }
             .forEach { it.disconnect() }
         target?.connect(device)
     }
