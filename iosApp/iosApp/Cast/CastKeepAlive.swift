@@ -48,6 +48,11 @@ final class CastKeepAlive {
                 if self?.player?.isPlaying == false { self?.play() }
             },
         ]
+        observers += [UIApplication.didEnterBackgroundNotification, UIApplication.willEnterForegroundNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                CastDiary.note("NuvioCast: %@", name == UIApplication.didEnterBackgroundNotification ? "background" : "foreground")
+            }
+        }
         lastDeviceTime = 0
         let timer = Timer(timeInterval: Self.checkInterval, repeats: true) { [weak self] _ in self?.check() }
         RunLoop.main.add(timer, forMode: .common)
@@ -82,7 +87,7 @@ final class CastKeepAlive {
         lastDeviceTime = time
         grace.hold()
         guard !isRunning else { return }
-        NSLog("NuvioCast: background audio stopped")
+        CastDiary.note("NuvioCast: background audio stopped")
         if isInterrupted {
             playAlongside()
         } else {
@@ -128,7 +133,7 @@ final class CastKeepAlive {
         let session = AVAudioSession.sharedInstance()
         if session.category != .playback { try? session.setCategory(.playback) }
         try? session.setActive(true)
-        if player?.play() != true { NSLog("NuvioCast: background audio could not start") }
+        if player?.play() != true { CastDiary.note("NuvioCast: background audio could not start") }
     }
 
     private static let silence: Data = {

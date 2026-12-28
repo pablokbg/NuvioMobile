@@ -27,7 +27,7 @@ final class AirPlayReceiverBrowser {
             browser.browseResultsChangedHandler = { [weak self] results, _ in self?.update(results) }
             browser.stateUpdateHandler = { [weak self, weak browser] state in
                 guard case .failed(let error) = state, let self, self.browser === browser else { return }
-                NSLog("NuvioAirPlay: search failed: %@", error.debugDescription)
+                CastDiary.note("NuvioAirPlay: search failed: %@", error.debugDescription)
                 self.cancel()
                 self.queue.asyncAfter(deadline: .now() + Self.retryDelay) { self.start() }
             }

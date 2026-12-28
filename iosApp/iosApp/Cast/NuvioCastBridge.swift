@@ -48,7 +48,6 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private static let samePositionMs: Int64 = 10_000
     private static let replacementTimeout: TimeInterval = 40
     private static let suspensionLimit: TimeInterval = 90
-    private static let returnLimit: TimeInterval = 60
     private static let returnInterval: TimeInterval = 1.5
     private static let connectionErrors: Set<GCKErrorCode> = [
         .networkError, .timeout, .channelNotConnected, .deviceNotConnected, .networkNotReachable,
@@ -437,6 +436,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             request.delegate = self
             seekRequestID = request.requestID
         case .finished:
+            CastDiary.note("NuvioCast: playing")
             startTimer?.invalidate()
             stall.reset()
             watchPlayback()
@@ -467,9 +467,9 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func reportSlowness() {
-        guard !hasReportedSlowness else { return }
+        guard !hasReportedSlowness, !source.isUnreachable else { return }
         hasReportedSlowness = true
-        NSLog("NuvioCast: receiver too slow (%lld kbps)", getReceiverBitsPerSecond() / 1000)
+        CastDiary.note("NuvioCast: receiver too slow (%lld kbps)", getReceiverBitsPerSecond() / 1000)
         listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
     }
 
@@ -480,14 +480,19 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func beginReturn(to device: GCKDevice) {
-        NSLog("NuvioCast: connection lost, returning to the receiver")
+        CastDiary.note("NuvioCast: connection lost, returning to the receiver")
+        startTimer?.invalidate()
         refreshTimer?.invalidate()
         remoteClient?.remove(self)
         remoteClient = nil
         let timer = Timer.scheduledTimer(withTimeInterval: Self.returnInterval, repeats: true) { [weak self] _ in
             self?.continueReturn()
         }
-        returning = CastReturn(device: device, deadline: CastRecovery.now + Self.returnLimit, timer: timer)
+        returning = CastReturn(device: device, deadline: CastRecovery.now + CastRecovery.longestOutage, timer: timer)
+        if start?.isPending == true {
+            source.stop()
+            returning?.next = { [weak self] in self?.retry() }
+        }
         notifyChanged()
     }
 
@@ -497,6 +502,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             abandonReturn()
             return
         }
+        recovery.waitForReceiver()
         guard let session = sessionManager.currentCastSession else {
             _ = sessionManager.startSession(with: returning.device)
             return
@@ -539,7 +545,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
     private func resumeSource() -> Bool {
         guard start?.isPending == false, let reload, let positionMs = recovery.resumePosition() else { return false }
-        NSLog("NuvioCast: receiver lost the video, sending it again")
+        CastDiary.note("NuvioCast: receiver lost the video, sending it again")
         let kept = recovery
         startTimer?.invalidate()
         refreshTimer?.invalidate()
@@ -550,9 +556,35 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         return true
     }
 
+    private func waitForReceiver() -> Bool {
+        guard let start, start.isPending, recovery.canKeepWaiting(), source.isUnreachable else { return false }
+        CastDiary.note("NuvioCast: receiver cannot reach this device, waiting")
+        recovery.waitForReceiver()
+        source.stop()
+        self.start = CastStart(positionMs: start.positionMs, contentType: "")
+        openWithoutSubtitles = nil
+        loadRequestID = nil
+        seekRequestID = nil
+        notifyChanged()
+        let waiting = loadCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + CastRecovery.retryInterval) { [weak self] in
+            guard let self, self.loadCount == waiting, self.returning == nil else { return }
+            self.retry()
+        }
+        return true
+    }
+
+    private func retry() {
+        guard let start, start.isPending, let reload else { return }
+        let kept = recovery
+        reload(start.positionMs)
+        recovery = kept
+    }
+
     private func rejectSource() {
         startTimer?.invalidate()
         refreshTimer?.invalidate()
+        guard !waitForReceiver() else { return }
         if let retry = openWithoutSubtitles, start?.isPending == true {
             openWithoutSubtitles = nil
             retry(start?.positionMs ?? 0)
@@ -694,10 +726,11 @@ extension NuvioCastBridgeImpl: GCKSessionManagerListener {
     }
 
     func sessionManager(_ sessionManager: GCKSessionManager, didEnd session: GCKSession, withError error: Error?) {
+        CastDiary.note("NuvioCast: session ended (%ld)", (error as NSError?)?.code ?? 0)
         guard returning == nil else { return }
         if nextDevice == nil, let error = error as NSError?,
            let code = GCKErrorCode(rawValue: error.code), Self.connectionErrors.contains(code),
-           load != nil, start?.isPending == false {
+           load != nil, start?.isPending == false || recovery.canKeepWaiting() {
             beginReturn(to: session.device)
             return
         }
@@ -709,7 +742,7 @@ extension NuvioCastBridgeImpl: GCKSessionManagerListener {
     }
 
     func sessionManager(_ sessionManager: GCKSessionManager, didFailToStart session: GCKSession, withError error: Error) {
-        NSLog("NuvioCast: session failed to start (%ld)", (error as NSError).code)
+        CastDiary.note("NuvioCast: session failed to start (%ld)", (error as NSError).code)
         guard returning == nil else { return }
         notifyChanged()
         listenerRef?.onCastFailure(code: CastFailureCode.connection.rawValue)
@@ -736,6 +769,7 @@ extension NuvioCastBridgeImpl: GCKRemoteMediaClientListener {
             case .interrupted, .cancelled:
                 sessionManager.endSession()
             case .error:
+                CastDiary.note("NuvioCast: receiver error (unreachable %d)", source.isUnreachable ? 1 : 0)
                 if !resumeSource() { rejectSource() }
             default:
                 break
@@ -761,7 +795,7 @@ extension NuvioCastBridgeImpl: GCKRequestDelegate {
 
     func request(_ request: GCKRequest, didFailWithError error: GCKError) {
         if request.requestID == loadRequestID {
-            NSLog("NuvioCast: load rejected (%ld)", error.code)
+            CastDiary.note("NuvioCast: load rejected (%ld)", error.code)
             rejectSource()
         } else if request.requestID == seekRequestID {
             start?.seekFinished(succeeded: false)

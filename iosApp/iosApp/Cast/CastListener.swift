@@ -62,7 +62,7 @@ final class CastListener {
                 self.port = listener.port
                 self.answer(listener.port?.rawValue)
             case .failed(let error):
-                NSLog("NuvioCast: local server lost (%@)", error.debugDescription)
+                CastDiary.note("NuvioCast: local server lost (%@)", error.debugDescription)
                 self.failed()
             default:
                 break

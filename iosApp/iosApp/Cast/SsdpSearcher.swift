@@ -31,7 +31,7 @@ final class SsdpSearcher {
             }
         }
         guard host == Self.group else { return }
-        if sent < 0, !isMulticastBlocked { NSLog("NuvioCastDlna: search blocked (%d)", errno) }
+        if sent < 0, !isMulticastBlocked { CastDiary.note("NuvioCastDlna: search blocked (%d)", errno) }
         isMulticastBlocked = sent < 0
     }
 

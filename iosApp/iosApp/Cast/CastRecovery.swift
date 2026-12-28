@@ -7,6 +7,9 @@ struct CastRecovery {
     private static let gapMemory: TimeInterval = 60
     private static let steadyTime: TimeInterval = 60
     private static let longestAbsence: TimeInterval = 180
+    static let longestOutage: TimeInterval = 420
+    static let retryInterval: TimeInterval = 8
+    static let contactMemory: TimeInterval = 12
 
     private var positionMs: Int64?
     private var attempts = 0
@@ -14,26 +17,47 @@ struct CastRecovery {
     private var lastSeen: TimeInterval?
     private var gapEnded: TimeInterval?
     private var gapLength: TimeInterval = 0
+    private var outageStart: TimeInterval?
+    private var waitedUntil: TimeInterval?
 
     static var now: TimeInterval { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000 }
 
     mutating func observe(positionMs current: Int64, isPlaying: Bool, now: TimeInterval = CastRecovery.now) {
+        let elapsed = see(now)
+        guard isPlaying, current > 0 else { return }
+        if let gapEnded, now - gapEnded < Self.settling { return }
+        outageStart = nil
+        waitedUntil = nil
+        positionMs = current
+        steadyFor += elapsed
+        if steadyFor >= Self.steadyTime { attempts = 0 }
+    }
+
+    private mutating func see(_ now: TimeInterval) -> TimeInterval {
         let elapsed = now - (lastSeen ?? now)
         lastSeen = now
         if elapsed > Self.longestGap {
             gapEnded = now
             gapLength = elapsed
         }
-        guard isPlaying, current > 0 else { return }
-        if let gapEnded, now - gapEnded < Self.settling { return }
-        positionMs = current
-        steadyFor += elapsed
-        if steadyFor >= Self.steadyTime { attempts = 0 }
+        return elapsed
+    }
+
+    mutating func waitForReceiver(now: TimeInterval = CastRecovery.now) {
+        if outageStart == nil { outageStart = now }
+        if let waitedUntil, now - waitedUntil > Self.longestAbsence { outageStart = -.infinity }
+        waitedUntil = now
+        _ = see(now)
+    }
+
+    func canKeepWaiting(now: TimeInterval = CastRecovery.now) -> Bool {
+        guard let outageStart else { return false }
+        return now - outageStart < Self.longestOutage && now - (waitedUntil ?? now) < Self.longestAbsence
     }
 
     func wasInterrupted(now: TimeInterval = CastRecovery.now) -> Bool {
         guard let lastSeen else { return false }
-        return now - lastSeen > Self.longestGap || gapEnded.map { now - $0 < Self.gapMemory } == true
+        return outageStart != nil || now - lastSeen > Self.longestGap || gapEnded.map { now - $0 < Self.gapMemory } == true
     }
 
     private func absence(now: TimeInterval) -> TimeInterval {
@@ -54,6 +78,8 @@ struct CastRecovery {
         lastSeen = nil
         gapEnded = nil
         self.positionMs = nil
+        if outageStart == nil { outageStart = now }
+        waitedUntil = now
         return positionMs
     }
 }

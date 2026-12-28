@@ -44,6 +44,52 @@ final class CastStartTests: XCTestCase {
         XCTAssertEqual(recovery.resumePosition(now: 81), 80_000)
     }
 
+    func testKeepsWaitingForAReceiverThatCannotReachTheDevice() {
+        var recovery = CastRecovery()
+        XCTAssertFalse(recovery.canKeepWaiting(now: 0))
+        for second in 0...5 { recovery.observe(positionMs: Int64(second + 1) * 1000, isPlaying: true, now: TimeInterval(second)) }
+        XCTAssertFalse(recovery.canKeepWaiting(now: 6))
+        XCTAssertEqual(recovery.resumePosition(now: 6), 6_000)
+        for time in stride(from: 15, through: 400, by: 10) {
+            XCTAssertTrue(recovery.canKeepWaiting(now: TimeInterval(time)))
+            recovery.waitForReceiver(now: TimeInterval(time))
+        }
+        XCTAssertFalse(recovery.canKeepWaiting(now: 430))
+        var second = recovery
+        for time in 410...430 { second.observe(positionMs: Int64(time) * 1000, isPlaying: true, now: TimeInterval(time)) }
+        XCTAssertFalse(second.canKeepWaiting(now: 431))
+        XCTAssertEqual(second.resumePosition(now: 431), 430_000)
+        XCTAssertTrue(second.canKeepWaiting(now: 440))
+    }
+
+    func testResumesAfterALongLostConnectionButNotAfterSleeping() {
+        var recovery = CastRecovery()
+        for second in 0...5 { recovery.observe(positionMs: Int64(second + 1) * 1000, isPlaying: true, now: TimeInterval(second)) }
+        var asleep = recovery
+        for time in stride(from: 6.0, through: 350, by: 1.5) { recovery.waitForReceiver(now: time) }
+        XCTAssertEqual(recovery.resumePosition(now: 351), 6_000)
+        asleep.waitForReceiver(now: 7)
+        asleep.waitForReceiver(now: 300)
+        XCTAssertFalse(asleep.canKeepWaiting(now: 301))
+        XCTAssertNil(asleep.resumePosition(now: 301))
+    }
+
+    func testDiaryStaysSmall() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        for index in 0..<200 { CastDiary.write("line \(index)\n", to: file, limit: 1_000) }
+        let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
+        XCTAssertLessThanOrEqual(try Data(contentsOf: file).count, 1_000)
+        XCTAssertEqual(lines.last, "line 199")
+        XCTAssertTrue(lines.allSatisfy { $0.hasPrefix("line ") })
+    }
+
+    func testSearchesTheNetworkLessOftenOverTime() {
+        let picking = (0..<240).filter { NuvioDlnaBridgeImpl.isSweepDue(tick: $0, isPicking: true) }
+        XCTAssertEqual(picking, [0, 6, 16, 32, 80, 160])
+        XCTAssertEqual((0..<480).filter { NuvioDlnaBridgeImpl.isSweepDue(tick: $0, isPicking: false) }, [0, 6, 240])
+    }
+
     @MainActor
     func testBackgroundAudioComesBackWhenItStops() async throws {
         let keepAlive = CastKeepAlive()

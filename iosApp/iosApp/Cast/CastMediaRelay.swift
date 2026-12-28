@@ -25,6 +25,8 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     private var isPartial = false
     private var isWaitingForSubtitles = false
     private var onFinish: (() -> Void)?
+    var onProgress: (() -> Void)?
+    var isAwaitingSource: Bool { pendingBytes == 0 && task != nil }
 
     init(
         connection: NWConnection,
@@ -206,6 +208,7 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
                 return
             }
             self.pendingBytes -= data.count
+            self.onProgress?()
             if self.isPaused, self.pendingBytes < Self.resumeThreshold {
                 self.isPaused = false
                 self.task?.resume()

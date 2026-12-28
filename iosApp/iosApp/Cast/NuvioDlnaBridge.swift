@@ -45,8 +45,11 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private static let expiry: TimeInterval = 20
     private static let busyError = "701"
     private static let startTimeout: TimeInterval = 45
+    private static let retryTimeout: TimeInterval = 20
     private static let silenceLimit: TimeInterval = 60
     private static let earlyStopMs: Int64 = 10_000
+    private static let quietTime: TimeInterval = 10
+    private static let starvedTime: TimeInterval = 15
     private static let replacementTimeout: TimeInterval = 40
     private static let sweepBatch = 64
     private var sweep: [String] = []
@@ -79,6 +82,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var isPaused = false
     private var loadingSince: TimeInterval = 0
     private var answeredAt: TimeInterval = 0
+    private var starvedAt: TimeInterval?
     private var playedMs: Int64 = 0
     private var stall = CastStall()
     private var clock = DlnaClock()
@@ -166,7 +170,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             group.stateUpdateHandler = { state in
                 switch state {
                 case .waiting(let error), .failed(let error):
-                    NSLog("NuvioCastDlna: discovery blocked: %@", error.debugDescription)
+                    CastDiary.note("NuvioCastDlna: discovery blocked: %@", error.debugDescription)
                 default:
                     break
                 }
@@ -174,7 +178,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             self.group = group
             group.start(queue: queue)
         } catch {
-            NSLog("NuvioCastDlna: multicast unavailable (entitlement?): \(error.localizedDescription)")
+            CastDiary.note("NuvioCastDlna: multicast unavailable (%ld)", (error as NSError).code)
         }
     }
 
@@ -187,8 +191,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func sweepNeighbours() {
-        let interval = isPicking ? 16 : 120
-        if searchTicks == 0 || searchTicks == 6 || searchTicks.isMultiple(of: interval) {
+        guard isPicking || connected == nil else { return }
+        if Self.isSweepDue(tick: searchTicks, isPicking: isPicking) {
             let isNeeded = renderers.isEmpty || searcher.isMulticastBlocked
             sweep = isNeeded ? CastLocalNetwork.wifi()?.neighbours ?? [] : []
         }
@@ -199,6 +203,11 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         sweep.removeFirst(min(Self.sweepBatch, sweep.count))
         guard searchTicks.isMultiple(of: 16) else { return }
         renderers.forEach { fetchRenderer($0.descriptionUrl) }
+    }
+
+    static func isSweepDue(tick: Int, isPicking: Bool) -> Bool {
+        let opening = isPicking ? [0, 6, 16, 32] : [0, 6]
+        return opening.contains(tick) || tick.isMultiple(of: isPicking ? 80 : 240)
     }
 
     private func probe(_ host: String) {
@@ -428,6 +437,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         playedMs = 0
         loadingSince = ProcessInfo.processInfo.systemUptime
         answeredAt = loadingSince
+        starvedAt = nil
         stall.reset()
         clock = DlnaClock()
         pendingSeek = positionMs > 0 ? DlnaSeek(positionMs: positionMs) : nil
@@ -575,7 +585,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     onAccepted()
                     return
                 }
-                NSLog("NuvioCastDlna: %@ rejected (%@)", action, errorCode ?? "no response")
+                CastDiary.note("NuvioCastDlna: %@ rejected (%@)", action, errorCode ?? "no response")
                 if errorCode == Self.busyError, retries > 0 {
                     if action == "SetAVTransportURI" {
                         self.soap(renderer.controlURL, "Stop", "<InstanceID>0</InstanceID>") { _ in }
@@ -588,7 +598,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                 }
                 if action == "Play", response == nil, self.hasPlayed { return }
                 if response == nil {
-                    self.fail(.connection)
+                    if !self.waitForReceiver(isSilent: true) { self.fail(.connection) }
                 } else {
                     self.reject()
                 }
@@ -600,7 +610,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         let now = ProcessInfo.processInfo.systemUptime
         guard let request = pendingSeek, hasPlayed, !buffering, !isSeeking, request.isDue(at: now) else { return }
         guard !request.isHopeless(at: now) else {
-            NSLog("NuvioCastDlna: Seek given up")
+            CastDiary.note("NuvioCastDlna: Seek given up")
             pendingSeek = nil
             return
         }
@@ -618,7 +628,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                 }
                 let isAccepted = response.map { self.extractTag($0, "errorCode") == nil } ?? false
                 self.pendingSeek?.answered(accepted: isAccepted, at: ProcessInfo.processInfo.systemUptime)
-                if !isAccepted { NSLog("NuvioCastDlna: Seek not accepted") }
+                if !isAccepted { CastDiary.note("NuvioCastDlna: Seek not accepted") }
             }
         }
     }
@@ -632,15 +642,34 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
 
     private func resumeSource() -> Bool {
         guard casting, let reload, let positionMs = recovery.resumePosition() else { return false }
-        NSLog("NuvioCastDlna: receiver lost the video, sending it again")
+        CastDiary.note("NuvioCastDlna: receiver lost the video, sending it again")
         isResuming = true
         beginLoading(at: positionMs)
         DispatchQueue.main.async { reload(positionMs) }
         return true
     }
 
+    private func waitForReceiver(isSilent: Bool = false) -> Bool {
+        guard casting, !hasPlayed, let reload, recovery.canKeepWaiting(),
+              isSilent || server?.isUnreachable == true else { return false }
+        CastDiary.note("NuvioCastDlna: receiver cannot reach this device, waiting")
+        recovery.waitForReceiver()
+        loadId += 1
+        let waiting = loadId
+        server?.stop()
+        server = nil
+        beginLoading(at: positionMs)
+        queue.asyncAfter(deadline: .now() + CastRecovery.retryInterval) { [weak self] in
+            guard let self, self.casting, self.loadId == waiting else { return }
+            self.isResuming = true
+            let positionMs = self.positionMs
+            DispatchQueue.main.async { reload(positionMs) }
+        }
+        return true
+    }
+
     private func reject() {
-        guard let connected, casting else { return }
+        guard let connected, casting, !waitForReceiver() else { return }
         loadId += 1
         let rejected = loadId
         stopPolling()
@@ -661,7 +690,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func reportSlowness() {
-        guard !hasReportedSlowness else { return }
+        guard !hasReportedSlowness, server?.isUnreachable != true else { return }
         hasReportedSlowness = true
         DispatchQueue.main.async { [weak self] in
             self?.listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
@@ -775,15 +804,18 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     guard self.casting, self.loadId == current else { return }
                     let now = ProcessInfo.processInfo.systemUptime
                     guard !state.isEmpty else {
-                        if now - self.answeredAt > Self.silenceLimit { self.fail(.connection) }
+                        self.receiverIsQuiet(for: now - self.answeredAt)
                         return
                     }
                     self.answeredAt = now
                     self.isPaused = state == "PAUSED_PLAYBACK"
                     if self.isPaused { self.loadingSince = now }
                     let hasError = self.extractTag(transport ?? "", "CurrentTransportStatus") == "ERROR_OCCURRED"
-                    if !self.hasPlayed, state != "PLAYING", hasError || now - self.loadingSince > Self.startTimeout {
-                        NSLog("NuvioCastDlna: did not start (%@)", state)
+                    let isIdle = state == "STOPPED" || state == "NO_MEDIA_PRESENT"
+                    let isCutOff = isIdle && self.recovery.canKeepWaiting() && self.server?.isUnreachable == true
+                    let startLimit = isCutOff ? Self.retryTimeout : Self.startTimeout
+                    if !self.hasPlayed, state != "PLAYING", hasError || now - self.loadingSince > startLimit {
+                        CastDiary.note("NuvioCastDlna: did not start (%@)", state)
                         self.reject()
                         return
                     }
@@ -791,6 +823,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     let isMoving = isTransitioning && self.clock.isMoving(at: now)
                     self.playing = state == "PLAYING" || isMoving
                     self.buffering = isTransitioning && !isMoving
+                    if self.buffering || (hasError && self.hasPlayed) { self.starvedAt = now }
+                    if self.playing, !self.hasPlayed { CastDiary.note("NuvioCastDlna: playing") }
                     self.hasPlayed = self.hasPlayed || self.playing
                     if self.pendingSeek == nil {
                         self.recovery.observe(positionMs: self.positionMs, isPlaying: self.playing)
@@ -806,7 +840,9 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     let isStopped = self.hasPlayed && (state == "STOPPED" || state == "NO_MEDIA_PRESENT")
                     self.stoppedPolls = isStopped ? self.stoppedPolls + (isSecond ? 1 : 0) : 0
                     if self.stoppedPolls >= 3 {
-                        if self.recovery.wasInterrupted(), self.durationMs - self.positionMs > 60_000, self.resumeSource() {
+                        CastDiary.note("NuvioCastDlna: stopped (%@, error %d, unreachable %d)", state, hasError ? 1 : 0, self.server?.isUnreachable == true ? 1 : 0)
+                        let isStarved = self.starvedAt.map { now - $0 < Self.starvedTime } ?? false
+                        if isStarved || self.recovery.wasInterrupted(), self.durationMs - self.positionMs > 60_000, self.resumeSource() {
                             return
                         }
                         if self.playedMs < Self.earlyStopMs, self.durationMs - self.positionMs > 60_000 {
@@ -822,6 +858,19 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         }
         pollTimer = timer
         timer.resume()
+    }
+
+    private func receiverIsQuiet(for time: TimeInterval) {
+        if hasPlayed, time > Self.quietTime, !isPaused {
+            recovery.waitForReceiver()
+            if !buffering {
+                CastDiary.note("NuvioCastDlna: receiver stopped answering")
+                playing = false
+                buffering = true
+                notifyChanged()
+            }
+        }
+        if time > (hasPlayed ? CastRecovery.longestOutage : Self.silenceLimit) { fail(.connection) }
     }
 
     private func stopPolling() {

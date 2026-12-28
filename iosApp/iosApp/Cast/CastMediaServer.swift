@@ -13,6 +13,7 @@ final class CastMediaServer {
     private let path: String
     private var listener: CastListener?
     private var relays: [ObjectIdentifier: CastMediaRelay] = [:]
+    private var lastContact: TimeInterval?
 
     init?(
         source: CastMediaSource,
@@ -46,6 +47,13 @@ final class CastMediaServer {
         }
     }
 
+    var isUnreachable: Bool {
+        queue.sync {
+            !relays.values.contains { $0.isAwaitingSource } &&
+                lastContact.map { CastRecovery.now - $0 > CastRecovery.contactMemory } ?? true
+        }
+    }
+
     func isMissingSubtitles(at positionMs: Int64) -> Bool { subtitles?.isMissingCues(at: positionMs) ?? false }
 
     func stop(keepsSubtitles: Bool = false) {
@@ -63,6 +71,7 @@ final class CastMediaServer {
             connection.cancel()
             return
         }
+        lastContact = CastRecovery.now
         let relay = CastMediaRelay(
             connection: connection,
             source: source,
@@ -72,6 +81,7 @@ final class CastMediaServer {
         )
         let id = ObjectIdentifier(relay)
         relays[id] = relay
+        relay.onProgress = { [weak self] in self?.lastContact = CastRecovery.now }
         relay.start { [weak self] in self?.relays[id] = nil }
     }
 

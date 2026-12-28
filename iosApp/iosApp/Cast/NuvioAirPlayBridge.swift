@@ -370,7 +370,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
                 isSlow: bridge.source.isTooSlow,
                 now: ProcessInfo.processInfo.systemUptime
             )
-            if !bridge.hasReportedSlowness, isStalled || (!bridge.hasStarted && bridge.source.isTooSlow) {
+            if !bridge.hasReportedSlowness, !bridge.source.isUnreachable, isStalled || (!bridge.hasStarted && bridge.source.isTooSlow) {
                 bridge.hasReportedSlowness = true
                 bridge.listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
             }
@@ -383,15 +383,31 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
 
     private func resumeSource() -> Bool {
         guard hasStarted, let reload, let positionMs = recovery.resumePosition() else { return false }
-        NSLog("NuvioAirPlay: playback lost, sending it again")
+        CastDiary.note("NuvioAirPlay: playback lost, sending it again")
         let kept = recovery
         reload(positionMs)
         recovery = kept
         return true
     }
 
+    private func waitForReceiver() -> Bool {
+        guard !hasStarted, let reload, recovery.canKeepWaiting(), source.isUnreachable else { return false }
+        CastDiary.note("NuvioAirPlay: receiver cannot reach this device, waiting")
+        recovery.waitForReceiver()
+        attempt += 1
+        closePlayer()
+        notifyChanged()
+        after(CastRecovery.retryInterval, attempt) { bridge in
+            guard bridge.phase == .casting else { return }
+            let kept = bridge.recovery
+            reload(bridge.startPositionMs)
+            bridge.recovery = kept
+        }
+        return true
+    }
+
     private func reject() {
-        guard !resumeSource() else { return }
+        guard !resumeSource(), !waitForReceiver() else { return }
         attempt += 1
         if hasStarted { startPositionMs = getPositionMs() }
         hasStarted = false
@@ -404,6 +420,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private func handleStatus(_ item: AVPlayerItem, _ current: Int) {
         guard isCurrent(current, .casting) else { return }
         if item.status == .failed {
+            CastDiary.note("NuvioAirPlay: player failed (%ld, unreachable %d)", (item.error as NSError?)?.code ?? 0, source.isUnreachable ? 1 : 0)
             if let convert, AirPlayMediaSupport.isFormatError(item.error) {
                 releasePlayer()
                 convert()
@@ -416,6 +433,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         if showsSubtitles { selectSubtitles(item) }
         let begin = { [weak self] in
             guard let self, self.isCurrent(current, .casting), !self.hasStarted else { return }
+            CastDiary.note("NuvioAirPlay: playing")
             self.hasStarted = true
             self.player?.play()
             self.notifyChanged()

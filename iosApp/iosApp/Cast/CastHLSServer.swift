@@ -33,8 +33,10 @@ final class CastHLSServer {
     private var waiting: [Int: [NWConnection]] = [:]
     private var requestedAt: [ObjectIdentifier: TimeInterval] = [:]
     private var target: Int?
+    private static let chunkBytes = 524_288
     private var isProducing = false
     private var delivery = CastDelivery()
+    private var lastContact: TimeInterval?
     private var transfers: [ObjectIdentifier: Int] = [:]
 
     init?(
@@ -93,6 +95,10 @@ final class CastHLSServer {
 
     var isTooSlow: Bool { queue.sync { delivery.isTooSlow(now: ProcessInfo.processInfo.systemUptime) } }
 
+    var isUnreachable: Bool {
+        queue.sync { waiting.isEmpty && lastContact.map { CastRecovery.now - $0 > CastRecovery.contactMemory } ?? true }
+    }
+
     func startMs(near positionMs: Int64) -> Int64 { remuxer.plan.startMs(near: positionMs) }
 
     var receiverBitsPerSecond: Int64 {
@@ -120,6 +126,7 @@ final class CastHLSServer {
             connection.cancel()
             return
         }
+        lastContact = CastRecovery.now
         let id = ObjectIdentifier(connection)
         connections[id] = connection
         connection.stateUpdateHandler = { [weak self] state in
@@ -256,7 +263,7 @@ final class CastHLSServer {
     private func segment(_ index: Int) -> Data? {
         for attempt in 1...Self.attempts where !remuxer.isCancelled {
             if let data = try? remuxer.segment(index) { return data }
-            NSLog("NuvioCast: segment failed (attempt %ld)", attempt)
+            CastDiary.note("NuvioCast: segment failed (attempt %ld)", attempt)
             guard attempt < Self.attempts else { break }
             Thread.sleep(forTimeInterval: TimeInterval(attempt))
             remuxer.reopen()
@@ -337,17 +344,24 @@ final class CastHLSServer {
         if let type { lines.append("Content-Type: \(type)") }
         let head = Data((lines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
         connection.send(content: head, contentContext: .finalMessage, isComplete: false, completion: .contentProcessed { _ in })
-        connection.send(
-            content: body,
-            contentContext: .finalMessage,
-            isComplete: true,
-            completion: .contentProcessed { [weak connection] error in
-                if error != nil {
-                    connection?.cancel()
-                } else {
-                    onSent()
+        var offset = body.startIndex
+        repeat {
+            let end = min(offset + Self.chunkBytes, body.endIndex)
+            let isLast = end == body.endIndex
+            connection.send(
+                content: body[offset..<end],
+                contentContext: .finalMessage,
+                isComplete: isLast,
+                completion: .contentProcessed { [weak self, weak connection] error in
+                    if error != nil {
+                        connection?.cancel()
+                        return
+                    }
+                    self?.lastContact = CastRecovery.now
+                    if isLast { onSent() }
                 }
-            }
-        )
+            )
+            offset = end
+        } while offset < body.endIndex
     }
 }

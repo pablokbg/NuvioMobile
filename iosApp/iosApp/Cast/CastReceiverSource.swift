@@ -91,6 +91,8 @@ final class CastReceiverSource {
 
     var isTooSlow: Bool { server?.isTooSlow == true }
 
+    var isUnreachable: Bool { server?.isUnreachable == true }
+
     func startMs(near positionMs: Int64) -> Int64 { server?.startMs(near: positionMs) ?? positionMs }
 
     var receiverBitsPerSecond: Int64 { server?.receiverBitsPerSecond ?? 0 }
@@ -130,7 +132,7 @@ final class CastReceiverSource {
             } catch CastRemuxError.unplayableVideo {
                 return (nil, false)
             } catch {
-                NSLog("NuvioCast: source did not open (attempt %ld)", attempt)
+                CastDiary.note("NuvioCast: source did not open (attempt %ld)", attempt)
                 if attempt < openingAttempts { Thread.sleep(forTimeInterval: 1) }
             }
         }
