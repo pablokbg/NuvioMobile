@@ -41,6 +41,18 @@ final class DlnaStartTests: XCTestCase {
         XCTAssertFalse(clock.isMoving(at: 111))
     }
 
+    func testNoticesAFrozenReceiver() {
+        var clock = DlnaClock()
+        (100...130).forEach { clock.observe(0, at: TimeInterval($0)) }
+        XCTAssertEqual(clock.stillTime(at: 130), 0)
+        (131...140).forEach { clock.observe(Int64($0 - 130) * 1_000, at: TimeInterval($0)) }
+        XCTAssertEqual(clock.stillTime(at: 141), 1)
+        (141...160).forEach { clock.observe(10_000, at: TimeInterval($0)) }
+        XCTAssertEqual(clock.stillTime(at: 160), 20)
+        clock.observe(900_000, at: 161)
+        XCTAssertEqual(clock.stillTime(at: 163), 2)
+    }
+
     func testCoversOnlyLoadedSubtitles() {
         XCTAssertEqual(CastSubtitleBatch.covered(pending: [10, 20, 900, 950], around: 100), 20...900)
         XCTAssertEqual(CastSubtitleBatch.covered(pending: [10], around: 100), 10...Int64.max)

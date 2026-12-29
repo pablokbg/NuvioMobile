@@ -2,7 +2,7 @@ import Foundation
 import Network
 import Security
 
-final class CastHLSServer {
+final class CastHLSServer: CastLocalServer {
     private struct Slot {
         let subtitles: CastSubtitles?
         let style: CastSubtitleStyle
@@ -26,7 +26,9 @@ final class CastHLSServer {
     let localAddress: String
     private let startMs: Int64
     private let announcesStart: Bool
-    private let token: String
+    private var token: String
+    private var port: UInt16?
+    private var subtitleFiles: CastSubtitleDelivery?
     private var listener: CastListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var segments: [Int: Data] = [:]
@@ -38,12 +40,14 @@ final class CastHLSServer {
     private var delivery = CastDelivery()
     private var lastContact: TimeInterval?
     private var transfers: [ObjectIdentifier: Int] = [:]
+    private var headRequests: Set<ObjectIdentifier> = []
 
     init?(
         remuxer: CastRemuxer,
         subtitles: CastSubtitles? = nil,
         listsSubtitles: Bool = false,
         subtitleStyle: CastSubtitleStyle = .standard,
+        subtitleFiles: CastSubtitleDelivery? = nil,
         startMs: Int64 = 0,
         announcesStart: Bool = false,
         access: CastServerAccess,
@@ -53,6 +57,7 @@ final class CastHLSServer {
         self.remuxer = remuxer
         self.listsSubtitles = listsSubtitles
         slots = Array(repeating: Slot(subtitles: subtitles, style: subtitleStyle), count: Self.subtitleSlots)
+        self.subtitleFiles = subtitleFiles
         self.startMs = startMs
         self.announcesStart = announcesStart
         self.access = access
@@ -66,11 +71,27 @@ final class CastHLSServer {
             self.listener = listener
             listener.start { [weak self] port in
                 guard let self else { return }
-                completion(port.map { "http://\(self.localAddress):\($0)/\(self.token)/master.m3u8" })
+                self.port = port
+                completion(self.address)
             }
             target = remuxer.plan.index(atMs: startMs)
             produceNext()
         }
+    }
+
+    private var address: String? { port.map { "http://\(localAddress):\($0)/\(token)/master.m3u8" } }
+
+    func replaceSubtitleFiles(_ files: CastSubtitleDelivery) -> String? {
+        queue.sync {
+            guard listener != nil, let token = CastMediaServer.randomToken() else { return nil }
+            self.token = token
+            subtitleFiles = files
+            return address
+        }
+    }
+
+    func isMissingSubtitles(at positionMs: Int64) -> Bool {
+        queue.sync { subtitleFiles }?.isMissingCues(at: positionMs) ?? false
     }
 
     func restyle(_ style: CastSubtitleStyle) -> Int {
@@ -109,9 +130,10 @@ final class CastHLSServer {
 
     func hideSubtitles() { queue.sync { listsSubtitles = false } }
 
-    func stop() {
+    func stop(keepsSubtitles: Bool) {
         remuxer.cancel()
         queue.async { [self] in
+            if !keepsSubtitles { subtitleFiles?.cancel() }
             slots.forEach { $0.subtitles?.cancel() }
             listener?.cancel()
             listener = nil
@@ -144,6 +166,7 @@ final class CastHLSServer {
     private func forget(_ id: ObjectIdentifier) {
         connections[id] = nil
         requestedAt[id] = nil
+        headRequests.remove(id)
         if let transfer = transfers.removeValue(forKey: id) { delivery.dropped(transfer) }
         for (index, list) in waiting {
             let remaining = list.filter { ObjectIdentifier($0) != id }
@@ -176,14 +199,31 @@ final class CastHLSServer {
             respond(connection, "204 No Content")
             return
         }
-        guard request[0] == "GET" else {
+        let name = String(request[1].dropFirst(prefix.count))
+        let isHead = request[0] == "HEAD" && !name.hasSuffix(".m4s") && !name.hasSuffix(".vtt")
+        guard request[0] == "GET" || isHead else {
             respond(connection, "405 Method Not Allowed")
             return
         }
-        let name = String(request[1].dropFirst(prefix.count))
+        if isHead { headRequests.insert(ObjectIdentifier(connection)) }
         switch name {
         case "master.m3u8":
             respond(connection, "200 OK", "application/vnd.apple.mpegurl", Data(masterPlaylist.utf8))
+        case "master.srt", "master.ass":
+            let format = String(name.suffix(3))
+            guard let subtitleFiles else {
+                respond(connection, "404 Not Found")
+                return
+            }
+            subtitleFiles.file(format) { [weak self] body in
+                self?.queue.async {
+                    guard let body else {
+                        self?.respond(connection, "404 Not Found")
+                        return
+                    }
+                    self?.respond(connection, "200 OK", "text/\(format); charset=utf-8", body)
+                }
+            }
         case "media.m3u8":
             respond(connection, "200 OK", "application/vnd.apple.mpegurl", Data(remuxer.plan.mediaPlaylist.utf8))
         case "init.mp4":
@@ -341,10 +381,15 @@ final class CastHLSServer {
             "Access-Control-Allow-Headers: *",
             "Access-Control-Allow-Private-Network: true",
             "Cache-Control: no-store",
+            "transferMode.dlna.org: Streaming",
             "Connection: close",
         ]
         if let type { lines.append("Content-Type: \(type)") }
         let head = Data((lines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
+        guard headRequests.remove(ObjectIdentifier(connection)) == nil else {
+            connection.send(content: head, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
+            return
+        }
         connection.send(content: head, contentContext: .finalMessage, isComplete: false, completion: .contentProcessed { _ in })
         var offset = body.startIndex
         repeat {

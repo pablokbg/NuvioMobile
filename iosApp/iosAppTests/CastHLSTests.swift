@@ -34,6 +34,13 @@ final class CastHLSTests: XCTestCase {
         XCTAssertFalse(CastRemuxer.canPlay(AV_CODEC_ID_MPEG2VIDEO))
     }
 
+    func testTelevisionsKeepDolbyDigitalButNotDTS() {
+        let television = CastAudioSupport.television.codecs
+        XCTAssertTrue(television.isSuperset(of: [AV_CODEC_ID_AAC, AV_CODEC_ID_AC3, AV_CODEC_ID_EAC3].map(\.rawValue)))
+        XCTAssertTrue(television.isDisjoint(with: [AV_CODEC_ID_DTS, AV_CODEC_ID_TRUEHD].map(\.rawValue)))
+        XCTAssertFalse(CastAudioSupport.standard.codecs.contains(AV_CODEC_ID_AC3.rawValue))
+    }
+
     func testStartsAtTheBeginningOfASegment() throws {
         let plan = try XCTUnwrap(HLSSegmentPlan(keyframes: [0, 4, 8, 40].map { $0 * second }, end: 50 * second))
         XCTAssertEqual(plan.startMs(near: 0), 0)

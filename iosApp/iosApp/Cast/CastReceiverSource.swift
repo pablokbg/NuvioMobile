@@ -7,7 +7,7 @@ struct CastReceiverMedia {
 }
 
 final class CastReceiverSource {
-    private static let playlistType = "application/x-mpegURL"
+    static let playlistType = "application/x-mpegURL"
     private static let openingAttempts = 3
 
     private let queue = DispatchQueue(label: "com.nuvio.cast.receiver-source", qos: .userInitiated)
@@ -114,17 +114,18 @@ final class CastReceiverSource {
         proxy.stop()
     }
 
-    private static func open(
+    static func open(
         url: String,
         headers: [String: String],
         audio: CastAudioChoice,
+        support: CastAudioSupport = .standard,
         always: Bool,
         onCreate: (@escaping () -> Void) -> Void
     ) -> (remuxer: CastRemuxer?, isPlayable: Bool) {
         var isCancelled = { false }
         for attempt in 1...openingAttempts where !isCancelled() {
             do {
-                let remuxer = try CastRemuxer.open(url: url, headers: headers, audio: audio, always: always) {
+                let remuxer = try CastRemuxer.open(url: url, headers: headers, audio: audio, support: support, always: always) {
                     isCancelled = $1
                     onCreate($0)
                 }

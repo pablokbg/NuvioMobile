@@ -14,6 +14,17 @@ struct CastAudioChoice {
     let language: String?
 }
 
+struct CastAudioSupport {
+    let codecs: Set<UInt32>
+
+    static let standard = CastAudioSupport(codecs: Set([
+        AV_CODEC_ID_AAC, AV_CODEC_ID_MP3, AV_CODEC_ID_OPUS, AV_CODEC_ID_VORBIS, AV_CODEC_ID_FLAC,
+    ].map(\.rawValue)))
+    static let television = CastAudioSupport(
+        codecs: standard.codecs.union([AV_CODEC_ID_AC3, AV_CODEC_ID_EAC3].map(\.rawValue))
+    )
+}
+
 final class CastRemuxer {
     private final class Interruption {
         private let lock = NSLock()
@@ -32,9 +43,6 @@ final class CastRemuxer {
         }
     }
 
-    private static let receiverAudio: Set<UInt32> = Set([
-        AV_CODEC_ID_AAC, AV_CODEC_ID_MP3, AV_CODEC_ID_OPUS, AV_CODEC_ID_VORBIS, AV_CODEC_ID_FLAC,
-    ].map(\.rawValue))
     private static let receiverVideo: Set<UInt32> = Set([
         AV_CODEC_ID_H264, AV_CODEC_ID_HEVC, AV_CODEC_ID_VP8, AV_CODEC_ID_VP9, AV_CODEC_ID_AV1, AV_CODEC_ID_NONE,
     ].map(\.rawValue))
@@ -63,6 +71,7 @@ final class CastRemuxer {
         url: String,
         headers: [String: String],
         audio choice: CastAudioChoice,
+        support: CastAudioSupport = .standard,
         always: Bool = false,
         onCreate: (@escaping () -> Void, @escaping () -> Bool) -> Void = { _, _ in }
     ) throws -> CastRemuxer? {
@@ -79,7 +88,7 @@ final class CastRemuxer {
         }
         let audioStreams = streams.filter { $0.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_AUDIO }
         guard let selected = chooseAudio(audioStreams, choice) else { return nil }
-        let isPlayable = receiverAudio.contains(selected.pointee.codecpar.pointee.codec_id.rawValue)
+        let isPlayable = support.codecs.contains(selected.pointee.codecpar.pointee.codec_id.rawValue)
         if !always, isPlayable, selected == audioStreams.first { return nil }
         guard let picture = streams.first(where: isVideo) else { throw CastRemuxError.unsupported }
         isHandedOver = true

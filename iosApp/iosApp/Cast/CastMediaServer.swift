@@ -2,7 +2,18 @@ import Foundation
 import Network
 import Security
 
-final class CastMediaServer {
+protocol CastLocalServer: AnyObject {
+    var hasMoved: Bool { get }
+    var isUnreachable: Bool { get }
+    func isMissingSubtitles(at positionMs: Int64) -> Bool
+    func stop(keepsSubtitles: Bool)
+}
+
+extension CastLocalServer {
+    func stop() { stop(keepsSubtitles: false) }
+}
+
+final class CastMediaServer: CastLocalServer {
     static let dlnaFeatures = "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
     private let queue = DispatchQueue(label: "com.nuvio.cast.media-server")
@@ -58,7 +69,7 @@ final class CastMediaServer {
 
     func isMissingSubtitles(at positionMs: Int64) -> Bool { subtitles?.isMissingCues(at: positionMs) ?? false }
 
-    func stop(keepsSubtitles: Bool = false) {
+    func stop(keepsSubtitles: Bool) {
         if !keepsSubtitles { subtitles?.cancel() }
         queue.async { [self] in
             listener?.cancel()

@@ -49,6 +49,9 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private static let silenceLimit: TimeInterval = 60
     private static let earlyStopMs: Int64 = 10_000
     private static let quietTime: TimeInterval = 10
+    private static let frozenTime: TimeInterval = 5
+    private static let lostTime: TimeInterval = 12
+    private static let longestStillTime: TimeInterval = 60
     private static let movedTime: TimeInterval = 3
     private static let lookupInterval: TimeInterval = 8
     private static let starvedTime: TimeInterval = 15
@@ -71,7 +74,10 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private var buffering = false
     private var pollTimer: DispatchSourceTimer?
     private var searchTimer: DispatchSourceTimer?
-    private var server: CastMediaServer?
+    private var server: CastLocalServer?
+    private let conversion = DispatchQueue(label: "com.nuvio.cast.dlna-conversion", qos: .userInitiated)
+    private var cancelConversion: (() -> Void)?
+    private var rejectsPlaylists = false
     private var media: DlnaMedia?
     private var subtitleStyle = CastSubtitleStyle.standard
     private var needsRestyle = false
@@ -404,10 +410,9 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             self.loadId += 1
             let current = self.loadId
             self.reload = reload
-            if !self.isResuming { self.recovery = CastRecovery() }
+            if !self.isResuming { self.recovery.startAgain() }
             self.isResuming = false
-            self.server?.stop()
-            self.server = nil
+            self.stopServer()
             self.media = nil
             self.needsRestyle = false
             self.durationMs = 0
@@ -425,7 +430,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     onUnavailable: { [weak self] in self?.reportMissingSubtitles(current) }
                 )
             }
-            self.prepareUrl(url, contentType, headersJson, title, subtitles, renderer, current) { [weak self] resolved in
+            let audio = CastAudioChoice(index: Int(audioTrackIndex), language: audioLanguage)
+            self.prepareUrl(url, contentType, headersJson, title, audio, subtitles, renderer, current) { [weak self] resolved in
                 self?.queue.async {
                     guard let self, self.loadId == current else { return }
                     guard let resolved else {
@@ -477,7 +483,16 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private func restyleSubtitles(_ renderer: DlnaRenderer) {
         guard playing, pendingSeek == nil, needsRestyle || server?.isMissingSubtitles(at: positionMs) == true else { return }
         needsRestyle = false
-        guard let media, let subtitles = media.subtitles, let host = renderer.controlURL.host,
+        guard let media, let subtitles = media.subtitles else { return }
+        if let converted = server as? CastHLSServer {
+            let files = CastSubtitleDelivery(subtitles, style: subtitleStyle, startMs: positionMs)
+            guard let url = converted.replaceSubtitleFiles(files) else { return }
+            loadId += 1
+            beginLoading(at: positionMs)
+            open(url, CastReceiverSource.playlistType, media.title, true, renderer, loadId)
+            return
+        }
+        guard let host = renderer.controlURL.host,
               let address = CastMediaServer.wifiAddress(),
               let replacement = CastMediaServer(
                   source: media.source,
@@ -509,6 +524,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         _ contentType: String,
         _ headersJson: String,
         _ title: String,
+        _ audio: CastAudioChoice,
         _ subtitles: CastSubtitles?,
         _ renderer: DlnaRenderer,
         _ current: Int,
@@ -536,25 +552,82 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
             }
             self.queue.async {
                 guard self.loadId == current else { return }
-                guard let server = CastMediaServer(
-                    source: source,
-                    subtitles: subtitles,
-                    subtitleStyle: self.subtitleStyle,
-                    startMs: self.positionMs,
-                    access: .receiver(host),
-                    localAddress: address
-                ) else {
-                    completion(nil)
-                    return
-                }
                 self.needsRestyle = false
                 self.media = DlnaMedia(source: source, title: title, subtitles: subtitles)
-                self.server?.stop()
-                self.server = server
                 self.keepAlive.start()
-                server.start { url in completion(url.map { ($0, source.contentType) }) }
+                self.convert(url, headers, audio, current) { remuxer in
+                    if let remuxer, let server = CastHLSServer(
+                        remuxer: remuxer,
+                        subtitleFiles: subtitles.map {
+                            CastSubtitleDelivery($0, style: self.subtitleStyle, startMs: self.positionMs)
+                        },
+                        access: .receiver(host),
+                        localAddress: address
+                    ) {
+                        CastDiary.note("NuvioCastDlna: converting the audio")
+                        self.server = server
+                        server.start { url in completion(url.map { ($0, CastReceiverSource.playlistType) }) }
+                        return
+                    }
+                    guard let server = CastMediaServer(
+                        source: source,
+                        subtitles: subtitles,
+                        subtitleStyle: self.subtitleStyle,
+                        startMs: self.positionMs,
+                        access: .receiver(host),
+                        localAddress: address
+                    ) else {
+                        completion(nil)
+                        return
+                    }
+                    self.server = server
+                    server.start { url in completion(url.map { ($0, source.contentType) }) }
+                }
             }
         }
+    }
+
+    private func convert(
+        _ url: String,
+        _ headers: [String: String],
+        _ audio: CastAudioChoice,
+        _ current: Int,
+        completion: @escaping (CastRemuxer?) -> Void
+    ) {
+        guard !rejectsPlaylists else {
+            completion(nil)
+            return
+        }
+        conversion.async { [weak self] in
+            let remuxer = CastReceiverSource.open(
+                url: url,
+                headers: headers,
+                audio: audio,
+                support: .television,
+                always: false,
+                onCreate: { cancel in
+                    self?.queue.async {
+                        guard let self, self.loadId == current else {
+                            cancel()
+                            return
+                        }
+                        self.cancelConversion = cancel
+                    }
+                }
+            ).remuxer
+            self?.queue.async {
+                guard let self, self.loadId == current else { return }
+                self.cancelConversion = nil
+                completion(remuxer)
+            }
+        }
+    }
+
+    private func stopServer() {
+        cancelConversion?()
+        cancelConversion = nil
+        server?.stop()
+        server = nil
     }
 
     private func open(
@@ -670,8 +743,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         lookForReceiver()
         loadId += 1
         let waiting = loadId
-        server?.stop()
-        server = nil
+        stopServer()
         beginLoading(at: positionMs)
         queue.asyncAfter(deadline: .now() + CastRecovery.retryInterval) { [weak self] in
             guard let self, self.casting, self.loadId == waiting else { return }
@@ -683,13 +755,12 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func reject() {
-        guard let connected, casting, !waitForReceiver() else { return }
+        guard let connected, casting, !waitForReceiver(), !retryWithoutConversion() else { return }
         loadId += 1
         let rejected = loadId
         stopPolling()
         soap(connected.controlURL, "Stop", "<InstanceID>0</InstanceID>") { _ in }
-        server?.stop()
-        server = nil
+        stopServer()
         media = nil
         playing = false
         buffering = true
@@ -701,6 +772,19 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         DispatchQueue.main.async { [weak self] in
             self?.listenerRef?.onCastFailure(code: CastFailureCode.sourceRejected.rawValue)
         }
+    }
+
+    private func retryWithoutConversion() -> Bool {
+        guard server is CastHLSServer, !hasPlayed, let reload else { return false }
+        CastDiary.note("NuvioCastDlna: receiver rejects playlists, sending the original")
+        rejectsPlaylists = true
+        isResuming = true
+        let positionMs = positionMs
+        loadId += 1
+        stopServer()
+        beginLoading(at: positionMs)
+        DispatchQueue.main.async { reload(positionMs) }
+        return true
     }
 
     private func reportSlowness() {
@@ -721,8 +805,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         if let connected, casting {
             soap(connected.controlURL, "Stop", "<InstanceID>0</InstanceID>") { _ in }
         }
-        server?.stop()
-        server = nil
+        stopServer()
+        rejectsPlaylists = false
         proxy?.stop()
         proxy = nil
         media = nil
@@ -770,7 +854,9 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     func getPositionMs() -> Int64 { queue.sync { positionMs } }
     func getDurationMs() -> Int64 { queue.sync { durationMs } }
     func getIsPlaying() -> Bool { queue.sync { playing } }
-    func getReceiverBitsPerSecond() -> Int64 { 0 }
+    func getReceiverBitsPerSecond() -> Int64 {
+        queue.sync { server as? CastHLSServer }?.receiverBitsPerSecond ?? 0
+    }
     func getIsBuffering() -> Bool { queue.sync { buffering || (casting && !hasPlayed && !isPaused) } }
 
     func destroy() {
@@ -835,8 +921,14 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     }
                     let isTransitioning = state.hasSuffix("TRANSITIONING")
                     let isMoving = isTransitioning && self.clock.isMoving(at: now)
-                    self.playing = state == "PLAYING" || isMoving
-                    self.buffering = isTransitioning && !isMoving
+                    let stillTime = state == "PLAYING" && self.pendingSeek == nil ? self.clock.stillTime(at: now) : 0
+                    let isFrozen = stillTime > Self.frozenTime
+                    self.playing = (state == "PLAYING" && !isFrozen) || isMoving
+                    self.buffering = (isTransitioning && !isMoving) || isFrozen
+                    if stillTime > (self.server?.isUnreachable == true ? Self.lostTime : Self.longestStillTime),
+                       self.durationMs - self.positionMs > 60_000, self.resumeSource() {
+                        return
+                    }
                     if self.buffering || (hasError && self.hasPlayed) { self.starvedAt = now }
                     if self.playing, !self.hasPlayed { CastDiary.note("NuvioCastDlna: playing") }
                     self.hasPlayed = self.hasPlayed || self.playing
@@ -897,6 +989,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
 
     private func receiverIsQuiet(for time: TimeInterval) {
         if time > Self.movedTime { lookForReceiver() }
+        if !hasPlayed, time > Self.quietTime, waitForReceiver(isSilent: true) { return }
         if hasPlayed, time > Self.quietTime, !isPaused {
             recovery.waitForReceiver()
             if !buffering {
