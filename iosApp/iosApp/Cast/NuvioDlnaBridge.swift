@@ -56,6 +56,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private static let lookupInterval: TimeInterval = 8
     private static let starvedTime: TimeInterval = 15
     private static let replacementTimeout: TimeInterval = 40
+    private static let staleErrorTime: TimeInterval = 2
     private static let sweepBatch = 64
     private var sweep: [String] = []
     private let portProbe = DlnaPortProbe()
@@ -874,6 +875,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func startPolling(_ renderer: DlnaRenderer) {
+        let openedAt = ProcessInfo.processInfo.systemUptime
         stopPolling()
         let timer = DispatchSource.makeTimerSource(queue: queue)
         let current = loadId
@@ -920,7 +922,8 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     let isIdle = state == "STOPPED" || state == "NO_MEDIA_PRESENT"
                     let isCutOff = isIdle && self.recovery.canKeepWaiting() && self.server?.isUnreachable == true
                     let startLimit = isCutOff ? Self.retryTimeout : Self.startTimeout
-                    if !self.hasPlayed, state != "PLAYING", hasError || now - self.loadingSince > startLimit {
+                    let isRejected = hasError && now - openedAt > Self.staleErrorTime
+                    if !self.hasPlayed, state != "PLAYING", isRejected || now - self.loadingSince > startLimit {
                         CastDiary.note("NuvioCastDlna: did not start (%@)", state)
                         self.reject()
                         return
