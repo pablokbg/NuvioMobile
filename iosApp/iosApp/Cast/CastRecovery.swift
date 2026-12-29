@@ -7,6 +7,9 @@ struct CastRecovery {
     private static let gapMemory: TimeInterval = 60
     private static let steadyTime: TimeInterval = 60
     private static let longestAbsence: TimeInterval = 180
+    private static let restartMemory: TimeInterval = 600
+    private static let restartLimit = 2
+    private static let interruptedRestartLimit = 3
     static let longestOutage: TimeInterval = 420
     static let retryInterval: TimeInterval = 8
     static let contactMemory: TimeInterval = 12
@@ -21,6 +24,11 @@ struct CastRecovery {
     private var waitedUntil: TimeInterval?
     private var hasReachedReceiver = false
     private var expectsReceiver = false
+    private var restarts: [(at: TimeInterval, wasInterrupted: Bool)] = []
+
+    var isUnstable: Bool {
+        restarts.count >= Self.interruptedRestartLimit || restarts.filter { !$0.wasInterrupted }.count >= Self.restartLimit
+    }
 
     static var now: TimeInterval { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000 }
 
@@ -81,8 +89,11 @@ struct CastRecovery {
     }
 
     mutating func resumePosition(now: TimeInterval = CastRecovery.now) -> Int64? {
-        guard let positionMs, absence(now: now) < Self.longestAbsence, attempts < (wasInterrupted(now: now) ? Self.limit : 1) else { return nil }
+        let wasInterrupted = wasInterrupted(now: now)
+        guard let positionMs, absence(now: now) < Self.longestAbsence, attempts < (wasInterrupted ? Self.limit : 1) else { return nil }
         attempts += 1
+        restarts.removeAll { now - $0.at > Self.restartMemory }
+        restarts.append((now, wasInterrupted))
         steadyFor = 0
         lastSeen = nil
         gapEnded = nil

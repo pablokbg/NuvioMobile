@@ -731,7 +731,13 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         CastDiary.note("NuvioCastDlna: receiver lost the video, sending it again")
         isResuming = true
         beginLoading(at: positionMs)
-        DispatchQueue.main.async { reload(positionMs) }
+        let isUnstable = recovery.isUnstable
+        DispatchQueue.main.async { [weak self] in
+            reload(positionMs)
+            guard isUnstable else { return }
+            CastDiary.note("NuvioCastDlna: this video keeps restarting")
+            self?.listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
+        }
         return true
     }
 

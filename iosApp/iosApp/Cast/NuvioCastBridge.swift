@@ -553,7 +553,15 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         guard start?.isPending == false, let reload, let positionMs = recovery.resumePosition() else { return false }
         CastDiary.note("NuvioCast: receiver lost the video, sending it again")
         send(again: reload, at: positionMs)
+        if recovery.isUnstable { reportInstability() }
         return true
+    }
+
+    private func reportInstability() {
+        CastDiary.note("NuvioCast: this video keeps restarting")
+        DispatchQueue.main.async { [weak self] in
+            self?.listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
+        }
     }
 
     private func followAddress() {

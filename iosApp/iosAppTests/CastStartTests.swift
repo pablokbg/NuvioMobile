@@ -44,6 +44,38 @@ final class CastStartTests: XCTestCase {
         XCTAssertEqual(recovery.resumePosition(now: 81), 80_000)
     }
 
+    func testNoticesAVideoThatKeepsRestarting() {
+        func play(_ recovery: inout CastRecovery, from start: Int, to end: Int) {
+            for second in start...end { recovery.observe(positionMs: Int64(second + 1) * 1000, isPlaying: true, now: TimeInterval(second)) }
+        }
+        var recovery = CastRecovery()
+        play(&recovery, from: 0, to: 100)
+        XCTAssertNotNil(recovery.resumePosition(now: 101))
+        XCTAssertFalse(recovery.isUnstable)
+        play(&recovery, from: 110, to: 200)
+        var later = recovery
+        XCTAssertNotNil(recovery.resumePosition(now: 201))
+        XCTAssertTrue(recovery.isUnstable)
+        recovery.startAgain()
+        XCTAssertFalse(recovery.isUnstable)
+        play(&later, from: 201, to: 800)
+        XCTAssertNotNil(later.resumePosition(now: 801))
+        XCTAssertFalse(later.isUnstable)
+    }
+
+    func testToleratesMoreRestartsWhenTheNetworkFails() {
+        var recovery = CastRecovery()
+        for outage in 0..<3 {
+            let start = outage * 150
+            for second in start...(start + 100) {
+                recovery.observe(positionMs: Int64(second + 1) * 1000, isPlaying: true, now: TimeInterval(second))
+            }
+            XCTAssertFalse(recovery.isUnstable)
+            XCTAssertNotNil(recovery.resumePosition(now: TimeInterval(start + 120)))
+        }
+        XCTAssertTrue(recovery.isUnstable)
+    }
+
     func testKeepsWaitingForAReceiverThatCannotReachTheDevice() {
         var recovery = CastRecovery()
         XCTAssertFalse(recovery.canKeepWaiting(now: 0))

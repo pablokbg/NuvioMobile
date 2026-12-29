@@ -397,7 +397,15 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         let kept = recovery
         reload(positionMs)
         recovery = kept
+        if recovery.isUnstable { reportInstability() }
         return true
+    }
+
+    private func reportInstability() {
+        CastDiary.note("NuvioAirPlay: this video keeps restarting")
+        DispatchQueue.main.async { [weak self] in
+            self?.listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
+        }
     }
 
     private func waitForReceiver() -> Bool {
