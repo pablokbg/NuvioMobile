@@ -109,6 +109,29 @@ final class CastMediaServerTests: XCTestCase {
         XCTAssertEqual(data, media)
     }
 
+    func testReadsOnlyALittleAheadOfTheReceiver() async throws {
+        let film = Data(count: 90_000_000)
+        let origin = try await OriginServer(media: film)
+        defer { origin.stop() }
+        let probed = await probe(origin.url, headers: ["X-Test": "yes"])
+        let source = try XCTUnwrap(probed)
+        let server = try XCTUnwrap(CastMediaServer(source: source, access: .host("127.0.0.1"), localAddress: "127.0.0.1"))
+        defer { server.stop() }
+        let started = await withCheckedContinuation { continuation in server.start { continuation.resume(returning: $0) } }
+        let url = try XCTUnwrap(started.flatMap(URL.init))
+        let port = try XCTUnwrap(url.port.flatMap { NWEndpoint.Port(rawValue: UInt16($0)) })
+        let receiver = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
+        receiver.start(queue: .global())
+        defer { receiver.cancel() }
+        receiver.send(content: Data("GET \(url.path) HTTP/1.1\r\nHost: tv\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        XCTAssertGreaterThan(origin.requestedBytes, 16_000_000)
+        XCTAssertLessThan(origin.requestedBytes, 60_000_000)
+
+        let whole = try await fetch(url)
+        XCTAssertEqual(whole.0.count, film.count)
+    }
+
     func testRetriesABusySource() async throws {
         let origin = try await OriginServer(media: media, busyResponses: 2)
         defer { origin.stop() }
@@ -159,12 +182,15 @@ final class CastMediaServerTests: XCTestCase {
 private final class OriginServer {
     let url: URL
     private let listener: NWListener
+    private let requested = OSAllocatedUnfairLock(initialState: 0)
+
+    var requestedBytes: Int { requested.withLock { $0 } }
 
     init(media: Data, dropsAfter limit: Int = .max, busyResponses: Int = 0) async throws {
         let remaining = OSAllocatedUnfairLock(initialState: busyResponses)
         let listener = try NWListener(using: .tcp, on: .any)
         self.listener = listener
-        listener.newConnectionHandler = { connection in
+        listener.newConnectionHandler = { [requested] connection in
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
                 if remaining.withLock({ count in
@@ -184,6 +210,7 @@ private final class OriginServer {
                 let head = "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Length: \(value.length)\r\n" +
                     "Content-Range: bytes \(value.start)-\(value.end)/\(media.count)\r\nConnection: close\r\n\r\n"
                 let body = media[Int(value.start)...Int(value.end)]
+                requested.withLock { $0 += body.count }
                 connection.send(content: Data(head.utf8) + body.prefix(limit), isComplete: true, completion: .contentProcessed { _ in
                     if body.count > limit { connection.cancel() }
                 })

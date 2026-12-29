@@ -3,8 +3,8 @@ import Network
 
 final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     private static let maximumHeaderBytes = 16_384
-    private static let pauseThreshold = 4_194_304
-    private static let resumeThreshold = 1_048_576
+    private static let partBytes: Int64 = 16_777_216
+    private static let bytesAhead = 33_554_432
     private static let maximumRetries = 30
     private static let retryDelay: TimeInterval = 1
 
@@ -17,7 +17,8 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     private var task: URLSessionDataTask?
     private var buffer = Data()
     private var pendingBytes = 0
-    private var isPaused = false
+    private var partEnd: Int64 = 0
+    private var isBetweenParts = false
     private var received: Int64 = 0
     private var retries = 0
     private var hasSentHead = false
@@ -162,11 +163,18 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     private func requestRemaining() {
         var request = URLRequest(url: source.url, timeoutInterval: 60)
         source.headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let remaining = HTTPByteRange(start: range.start + received, end: range.end)
-        request.setValue(remaining.requestValue, forHTTPHeaderField: "Range")
+        let start = range.start + received
+        partEnd = min(range.end, start + Self.partBytes - 1)
+        request.setValue(HTTPByteRange(start: start, end: partEnd).requestValue, forHTTPHeaderField: "Range")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         task = session?.dataTask(with: request)
-        if !isPaused { task?.resume() }
+        task?.resume()
+    }
+
+    private func requestNextPart() {
+        guard isBetweenParts, pendingBytes < Self.bytesAhead, onFinish != nil else { return }
+        isBetweenParts = false
+        requestRemaining()
     }
 
     private func retry() {
@@ -197,10 +205,6 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
 
     private func send(_ data: Data) {
         pendingBytes += data.count
-        if pendingBytes > Self.pauseThreshold, !isPaused {
-            isPaused = true
-            task?.suspend()
-        }
         connection.send(content: data, completion: .contentProcessed { [weak self] error in
             guard let self else { return }
             if error != nil {
@@ -209,10 +213,7 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
             }
             self.pendingBytes -= data.count
             self.onProgress?()
-            if self.isPaused, self.pendingBytes < Self.resumeThreshold {
-                self.isPaused = false
-                self.task?.resume()
-            }
+            self.requestNextPart()
         })
     }
 
@@ -250,7 +251,13 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard onFinish != nil, task === self.task else { return }
         guard received >= range.length else {
-            retry()
+            guard error == nil, range.start + received > partEnd else {
+                retry()
+                return
+            }
+            self.task = nil
+            isBetweenParts = true
+            requestNextPart()
             return
         }
         connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
