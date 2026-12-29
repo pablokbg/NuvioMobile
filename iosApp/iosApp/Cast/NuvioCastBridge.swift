@@ -47,7 +47,7 @@ private struct CastReturn {
 final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private static let samePositionMs: Int64 = 10_000
     private static let replacementTimeout: TimeInterval = 40
-    private static let suspensionLimit: TimeInterval = 90
+    private static let suspensionLimit: TimeInterval = 20
     private static let returnInterval: TimeInterval = 1.5
     private static let connectionErrors: Set<GCKErrorCode> = [
         .networkError, .timeout, .channelNotConnected, .deviceNotConnected, .networkNotReachable,
@@ -284,7 +284,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             subtitles: subtitles,
             listsSubtitles: true,
             startMs: startPositionMs,
-            access: session.device.networkAddress.ipAddress.map(CastServerAccess.host)
+            access: session.device.networkAddress.ipAddress.map(CastServerAccess.receiver)
         ) { [weak self] media in
             guard let self, let position = self.start?.positionMs else { return }
             guard let media else {
@@ -462,6 +462,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             self.recovery.observe(positionMs: self.getPositionMs(), isPlaying: self.getIsPlaying())
             if self.remoteClient?.mediaStatus?.playerState == .paused { self.recovery.paused() }
             if isStalled { self.reportSlowness() }
+            if self.getIsPlaying() || self.getIsBuffering() { self.followAddress() }
             self.notifyChanged()
         }
     }
@@ -488,6 +489,8 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         let timer = Timer.scheduledTimer(withTimeInterval: Self.returnInterval, repeats: true) { [weak self] _ in
             self?.continueReturn()
         }
+        discoveryManager.passiveScan = false
+        discoveryManager.startDiscovery()
         returning = CastReturn(device: device, deadline: CastRecovery.now + CastRecovery.longestOutage, timer: timer)
         if start?.isPending == true {
             source.stop()
@@ -504,7 +507,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         }
         recovery.waitForReceiver()
         guard let session = sessionManager.currentCastSession else {
-            _ = sessionManager.startSession(with: returning.device)
+            _ = sessionManager.startSession(with: known(returning.device))
             return
         }
         guard session.connectionState == .connected, let client = session.remoteMediaClient else { return }
@@ -519,6 +522,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         let next = returning?.next
         returning?.timer.invalidate()
         returning = nil
+        discoveryManager.passiveScan = true
         bindRemoteClient(client)
         let status = client.mediaStatus
         let isActive = status.map { $0.playerState != .idle && $0.playerState != .unknown } ?? false
@@ -538,6 +542,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         guard let returning else { return }
         returning.timer.invalidate()
         self.returning = nil
+        discoveryManager.passiveScan = true
         if sessionManager.currentSession != nil { sessionManager.endSession() }
         unbindRemoteClient()
         notifyChanged()
@@ -546,6 +551,17 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private func resumeSource() -> Bool {
         guard start?.isPending == false, let reload, let positionMs = recovery.resumePosition() else { return false }
         CastDiary.note("NuvioCast: receiver lost the video, sending it again")
+        send(again: reload, at: positionMs)
+        return true
+    }
+
+    private func followAddress() {
+        guard source.hasMoved, start?.isPending == false, let reload else { return }
+        CastDiary.note("NuvioCast: this device changed address, sending the video again")
+        send(again: reload, at: getPositionMs())
+    }
+
+    private func send(again reload: (Int64) -> Void, at positionMs: Int64) {
         let kept = recovery
         startTimer?.invalidate()
         refreshTimer?.invalidate()
@@ -553,7 +569,11 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         load = nil
         reload(positionMs)
         recovery = kept
-        return true
+    }
+
+    private func known(_ device: GCKDevice) -> GCKDevice {
+        (0..<discoveryManager.deviceCount).map { discoveryManager.device(at: $0) }
+            .first { $0.deviceID == device.deviceID } ?? device
     }
 
     private func waitForReceiver() -> Bool {
@@ -708,9 +728,14 @@ extension NuvioCastBridgeImpl: GCKSessionManagerListener {
         suspensionTimer = Timer.scheduledTimer(withTimeInterval: Self.suspensionLimit, repeats: false) { [weak self] _ in
             guard let self else { return }
             self.suspensionTimer = nil
+            guard self.load != nil else {
+                self.sessionManager.endSession()
+                self.unbindRemoteClient()
+                self.notifyChanged()
+                return
+            }
+            self.beginReturn(to: session.device)
             self.sessionManager.endSession()
-            self.unbindRemoteClient()
-            self.notifyChanged()
         }
         notifyChanged()
     }

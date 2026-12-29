@@ -95,6 +95,8 @@ final class CastHLSServer {
 
     var isTooSlow: Bool { queue.sync { delivery.isTooSlow(now: ProcessInfo.processInfo.systemUptime) } }
 
+    var hasMoved: Bool { CastMediaServer.hasMoved(from: localAddress) }
+
     var isUnreachable: Bool {
         queue.sync { waiting.isEmpty && lastContact.map { CastRecovery.now - $0 > CastRecovery.contactMemory } ?? true }
     }

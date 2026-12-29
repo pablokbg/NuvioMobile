@@ -8,6 +8,7 @@ final class SsdpSearcher {
     private let onResponse: (String) -> Void
     private var descriptor: Int32 = -1
     private var source: DispatchSourceRead?
+    private var localAddress: String?
     private(set) var isMulticastBlocked = false
 
     init(queue: DispatchQueue, onResponse: @escaping (String) -> Void) {
@@ -16,6 +17,7 @@ final class SsdpSearcher {
     }
 
     func search(target: String, host: String, port: UInt16) {
+        if host == Self.group, let localAddress, CastMediaServer.hasMoved(from: localAddress) { stop() }
         guard open() else { return }
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
@@ -60,6 +62,7 @@ final class SsdpSearcher {
         }
         source.setCancelHandler { close(fd) }
         descriptor = fd
+        localAddress = wifi
         self.source = source
         source.resume()
         return true

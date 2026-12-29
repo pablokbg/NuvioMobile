@@ -376,9 +376,19 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
             }
             if bridge.hasStarted {
                 bridge.recovery.observe(positionMs: bridge.getPositionMs(), isPlaying: bridge.player?.timeControlStatus == .playing)
+                if bridge.followAddress() { return }
             }
             bridge.watchSpeed(current)
         }
+    }
+
+    private func followAddress() -> Bool {
+        guard source.hasMoved, getIsPlaying(), let reload else { return false }
+        CastDiary.note("NuvioAirPlay: this device changed address, sending the video again")
+        let kept = recovery
+        reload(getPositionMs())
+        recovery = kept
+        return true
     }
 
     private func resumeSource() -> Bool {

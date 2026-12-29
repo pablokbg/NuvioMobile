@@ -8,7 +8,7 @@ final class CastMediaServer {
     private let queue = DispatchQueue(label: "com.nuvio.cast.media-server")
     private let source: CastMediaSource
     private let subtitles: CastSubtitleDelivery?
-    private let allowedHost: String
+    private let access: CastServerAccess
     private let localAddress: String
     private let path: String
     private var listener: CastListener?
@@ -20,13 +20,13 @@ final class CastMediaServer {
         subtitles: CastSubtitles? = nil,
         subtitleStyle: CastSubtitleStyle = .standard,
         startMs: Int64 = 0,
-        allowedHost: String,
+        access: CastServerAccess,
         localAddress: String
     ) {
         guard let token = Self.randomToken() else { return nil }
         self.source = source
         self.subtitles = subtitles.map { CastSubtitleDelivery($0, style: subtitleStyle, startMs: startMs) }
-        self.allowedHost = allowedHost
+        self.access = access
         self.localAddress = localAddress
         path = "/\(token)/video.\(source.pathExtension)"
     }
@@ -46,6 +46,8 @@ final class CastMediaServer {
             }
         }
     }
+
+    var hasMoved: Bool { Self.hasMoved(from: localAddress) }
 
     var isUnreachable: Bool {
         queue.sync {
@@ -67,7 +69,7 @@ final class CastMediaServer {
     }
 
     private func accept(_ connection: NWConnection) {
-        guard listener != nil, relays.count < 16, isAllowed(connection.endpoint) else {
+        guard listener != nil, relays.count < 16, access.allows(connection.endpoint) else {
             connection.cancel()
             return
         }
@@ -85,16 +87,13 @@ final class CastMediaServer {
         relay.start { [weak self] in self?.relays[id] = nil }
     }
 
-    private func isAllowed(_ endpoint: NWEndpoint) -> Bool {
-        guard case .hostPort(.ipv4(let address), _) = endpoint else { return false }
-        return address.rawValue.map(String.init).joined(separator: ".") == allowedHost
-    }
-
     static func randomToken() -> String? {
         var bytes = [UInt8](repeating: 0, count: 24)
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
         return bytes.map { String(format: "%02x", $0) }.joined()
     }
+
+    static func hasMoved(from address: String) -> Bool { wifiAddress().map { $0 != address } ?? false }
 
     static func wifiAddress() -> String? {
         var interfaces: UnsafeMutablePointer<ifaddrs>?

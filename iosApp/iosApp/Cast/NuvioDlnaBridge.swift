@@ -49,12 +49,15 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
     private static let silenceLimit: TimeInterval = 60
     private static let earlyStopMs: Int64 = 10_000
     private static let quietTime: TimeInterval = 10
+    private static let movedTime: TimeInterval = 3
+    private static let lookupInterval: TimeInterval = 8
     private static let starvedTime: TimeInterval = 15
     private static let replacementTimeout: TimeInterval = 40
     private static let sweepBatch = 64
     private var sweep: [String] = []
     private let portProbe = DlnaPortProbe()
     private var probedAt: [String: TimeInterval] = [:]
+    private var lookedUpAt: TimeInterval = 0
     private var probeInterval: TimeInterval { isPicking ? 15 : 60 }
     private static let gateway = "InternetGatewayDevice"
 
@@ -257,6 +260,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     .flatMap { $0.isEmpty ? nil : $0 } ?? "DLNA renderer"
                 self.lastSeen[udn] = ProcessInfo.processInfo.systemUptime
                 let renderer = DlnaRenderer(udn: udn, name: name, controlURL: controlURL, descriptionUrl: descriptionUrl)
+                self.follow(renderer)
                 if let index = self.renderers.firstIndex(where: { $0.udn == udn }) {
                     if self.renderers[index].controlURL == controlURL { return }
                     self.renderers[index] = renderer
@@ -266,6 +270,15 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                 self.notifyChanged()
             }
         }.resume()
+    }
+
+    private func follow(_ renderer: DlnaRenderer) {
+        guard let connected, connected.udn == renderer.udn, connected.controlURL != renderer.controlURL,
+              ProcessInfo.processInfo.systemUptime - answeredAt > Self.movedTime else { return }
+        CastDiary.note("NuvioCastDlna: receiver changed address")
+        self.connected = renderer
+        guard pollTimer != nil else { return }
+        startPolling(renderer)
     }
 
     private func findAvTransportControlUrl(_ xml: String) -> String? {
@@ -471,7 +484,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                   subtitles: subtitles,
                   subtitleStyle: subtitleStyle,
                   startMs: positionMs,
-                  allowedHost: host,
+                  access: .receiver(host),
                   localAddress: address
               ) else { return }
         loadId += 1
@@ -504,7 +517,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         if contentType == "application/x-mpegURL" || contentType == "application/dash+xml" {
             let proxy = CastHttpProxy()
             let address = renderer.controlURL.host.flatMap {
-                proxy.address(for: url, headersJson: headersJson, access: .host($0))
+                proxy.address(for: url, headersJson: headersJson, access: .receiver($0))
             }
             self.proxy = proxy
             completion((address ?? url, contentType))
@@ -528,7 +541,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     subtitles: subtitles,
                     subtitleStyle: self.subtitleStyle,
                     startMs: self.positionMs,
-                    allowedHost: host,
+                    access: .receiver(host),
                     localAddress: address
                 ) else {
                     completion(nil)
@@ -654,6 +667,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
               isSilent || server?.isUnreachable == true else { return false }
         CastDiary.note("NuvioCastDlna: receiver cannot reach this device, waiting")
         recovery.waitForReceiver()
+        lookForReceiver()
         loadId += 1
         let waiting = loadId
         server?.stop()
@@ -836,6 +850,7 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                     }
                     self.performPendingSeek(renderer)
                     self.restyleSubtitles(renderer)
+                    if isSecond { self.followAddress() }
                     guard self.loadId == current else { return }
                     let isStopped = self.hasPlayed && (state == "STOPPED" || state == "NO_MEDIA_PRESENT")
                     self.stoppedPolls = isStopped ? self.stoppedPolls + (isSecond ? 1 : 0) : 0
@@ -860,7 +875,28 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         timer.resume()
     }
 
+    private func lookForReceiver() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lookedUpAt > Self.lookupInterval else { return }
+        lookedUpAt = now
+        sendMSearch()
+        for host in CastLocalNetwork.wifi()?.neighbours ?? [] {
+            searcher.search(target: mediaRenderer, host: host, port: ssdpPort)
+        }
+        AirPlayReceiverBrowser.shared.dlnaHosts.forEach(probe)
+    }
+
+    private func followAddress() {
+        guard server?.hasMoved == true, hasPlayed, playing || buffering, pendingSeek == nil, let reload else { return }
+        CastDiary.note("NuvioCastDlna: this device changed address, sending the video again")
+        let positionMs = positionMs
+        isResuming = true
+        beginLoading(at: positionMs)
+        DispatchQueue.main.async { reload(positionMs) }
+    }
+
     private func receiverIsQuiet(for time: TimeInterval) {
+        if time > Self.movedTime { lookForReceiver() }
         if hasPlayed, time > Self.quietTime, !isPaused {
             recovery.waitForReceiver()
             if !buffering {

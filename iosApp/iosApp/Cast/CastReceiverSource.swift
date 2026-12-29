@@ -91,6 +91,8 @@ final class CastReceiverSource {
 
     var isTooSlow: Bool { server?.isTooSlow == true }
 
+    var hasMoved: Bool { server?.hasMoved == true }
+
     var isUnreachable: Bool { server?.isUnreachable == true }
 
     func startMs(near positionMs: Int64) -> Int64 { server?.startMs(near: positionMs) ?? positionMs }

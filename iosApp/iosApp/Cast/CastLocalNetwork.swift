@@ -44,6 +44,11 @@ struct CastLocalNetwork: Equatable {
 enum CastServerAccess {
     case host(String)
     case network(CastLocalNetwork)
+    case either(String, CastLocalNetwork)
+
+    static func receiver(_ host: String) -> CastServerAccess {
+        CastLocalNetwork.wifi().map { .either(host, $0) } ?? .host(host)
+    }
 
     func allows(_ endpoint: NWEndpoint) -> Bool {
         guard case .hostPort(.ipv4(let address), _) = endpoint else { return false }
@@ -53,6 +58,8 @@ enum CastServerAccess {
             return bytes.map(String.init).joined(separator: ".") == host
         case .network(let network):
             return network.contains(bytes.reduce(UInt32(0)) { $0 << 8 | UInt32($1) })
+        case .either(let host, let network):
+            return Self.host(host).allows(endpoint) || Self.network(network).allows(endpoint)
         }
     }
 }

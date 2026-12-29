@@ -60,7 +60,7 @@ final class CastMediaServerTests: XCTestCase {
         XCTAssertEqual(source.total, Int64(media.count))
         XCTAssertEqual(source.contentType, "video/x-matroska")
 
-        let server = try XCTUnwrap(CastMediaServer(source: source, allowedHost: "127.0.0.1", localAddress: "127.0.0.1"))
+        let server = try XCTUnwrap(CastMediaServer(source: source, access: .host("127.0.0.1"), localAddress: "127.0.0.1"))
         let started = await withCheckedContinuation { continuation in server.start { continuation.resume(returning: $0) } }
         let url = try XCTUnwrap(started.flatMap(URL.init))
 
@@ -101,7 +101,7 @@ final class CastMediaServerTests: XCTestCase {
         defer { origin.stop() }
         let probed = await probe(origin.url, headers: ["X-Test": "yes"])
         let source = try XCTUnwrap(probed)
-        let server = try XCTUnwrap(CastMediaServer(source: source, allowedHost: "127.0.0.1", localAddress: "127.0.0.1"))
+        let server = try XCTUnwrap(CastMediaServer(source: source, access: .host("127.0.0.1"), localAddress: "127.0.0.1"))
         defer { server.stop() }
         let started = await withCheckedContinuation { continuation in server.start { continuation.resume(returning: $0) } }
         let (data, response) = try await fetch(try XCTUnwrap(started.flatMap(URL.init)))
@@ -121,7 +121,7 @@ final class CastMediaServerTests: XCTestCase {
         defer { origin.stop() }
         let probed = await probe(origin.url, headers: ["X-Test": "yes"])
         let source = try XCTUnwrap(probed)
-        let server = try XCTUnwrap(CastMediaServer(source: source, allowedHost: "192.0.2.1", localAddress: "127.0.0.1"))
+        let server = try XCTUnwrap(CastMediaServer(source: source, access: .host("192.0.2.1"), localAddress: "127.0.0.1"))
         defer { server.stop() }
         let started = await withCheckedContinuation { continuation in server.start { continuation.resume(returning: $0) } }
         let url = try XCTUnwrap(started.flatMap(URL.init))

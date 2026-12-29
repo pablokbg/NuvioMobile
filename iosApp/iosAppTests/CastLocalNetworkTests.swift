@@ -29,6 +29,19 @@ final class CastLocalNetworkTests: XCTestCase {
         XCTAssertFalse(CastServerAccess.host("192.168.1.90").allows(try endpoint("192.168.1.91")))
     }
 
+    func testReceiverKeepsAccessAfterChangingAddress() throws {
+        let access = CastServerAccess.either("192.168.1.90", home)
+        XCTAssertTrue(access.allows(try endpoint("192.168.1.90")))
+        XCTAssertTrue(access.allows(try endpoint("192.168.1.91")))
+        XCTAssertFalse(access.allows(try endpoint("10.0.0.38")))
+    }
+
+    func testServerNoticesThatTheDeviceMoved() {
+        guard let address = CastMediaServer.wifiAddress() else { return }
+        XCTAssertFalse(CastMediaServer.hasMoved(from: address))
+        XCTAssertTrue(CastMediaServer.hasMoved(from: "192.0.2.1"))
+    }
+
     func testAnnouncesTheVideoRange() {
         XCTAssertEqual(CastInitialization.videoRange(AVCOL_TRC_SMPTE2084), "PQ")
         XCTAssertEqual(CastInitialization.videoRange(AVCOL_TRC_ARIB_STD_B67), "HLG")
