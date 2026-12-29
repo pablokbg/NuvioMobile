@@ -83,7 +83,8 @@ El icono se cambia en **Perfil → Apariencia → Icono de la app**. A los color
 
 **Qué tener en cuenta**
 
-- **Vídeo:** no se recodifica; la TV debe admitir el códec y la resolución. Por DLNA, también el audio.
+- **Vídeo:** no se recodifica; la TV debe admitir el códec y la resolución.
+- **Audio:** si la TV no admite el formato, como DTS o TrueHD, se convierte a AAC.
 - **4K:** los archivos más grandes pueden necesitar unos 100 Mbps en la red local.
 - **Subtítulos:** solo de texto. No se envían los PGS o VobSub, los integrados en MP4 ni los de HLS.
 - **Color y tamaño de los subtítulos:** Google Cast y AirPlay los respetan; por DLNA depende de la TV.
@@ -92,8 +93,8 @@ El icono se cambia en **Perfil → Apariencia → Icono de la app**. A los color
 <summary><b>Estado de las pruebas</b></summary>
 
 - **En iPhone, con TV físicas:** envío y subtítulos por los tres protocolos, controles en la pantalla de bloqueo y, por Google Cast, cambio automático de fuente si la TV no admite 4K.
-- **En el simulador:** 4K por Google Cast y DLNA, cambio de audio y paso de DLNA a Google Cast.
-- **Pendiente de confirmar en iPhone:** envíos largos con el dispositivo bloqueado.
+- **En el simulador, con TV físicas:** 4K por Google Cast y DLNA, cambio de audio por Google Cast, paso de un protocolo a otro y recuperación tras un minuto sin red.
+- **Pendiente de confirmar en iPhone:** envíos largos con el dispositivo bloqueado, audio convertido por DLNA y recuperación por AirPlay.
 - **Limitación conocida:** cambiar los subtítulos recarga el vídeo en la misma posición por DLNA; por Google Cast, solo tras once cambios en un mismo envío.
 
 </details>
