@@ -38,7 +38,10 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
     LaunchedEffect(cast) {
         val attempts = CastSourceAttempts()
         launch {
-            snapshotFlow { cast.connectionState to activeSourceUrl }.collect { attempts.reset() }
+            snapshotFlow { cast.connectionState }.collect { attempts.forgetReceiver() }
+        }
+        launch {
+            snapshotFlow { activeSourceUrl }.collect { attempts.reset() }
         }
         cast.failures.collect { failure ->
             when (failure) {

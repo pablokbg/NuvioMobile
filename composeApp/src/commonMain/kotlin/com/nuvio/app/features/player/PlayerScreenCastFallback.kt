@@ -6,10 +6,15 @@ import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.player.cast.CastConnectionState
 import com.nuvio.app.features.player.cast.CastController
 import com.nuvio.app.features.player.cast.CastMediaRequest
+import com.nuvio.app.features.player.cast.CastSourceLimits
 import com.nuvio.app.features.player.cast.castSizeBytes
-import com.nuvio.app.features.player.cast.castTargetSizeBytes
+import com.nuvio.app.features.player.cast.castSourceLimits
+import com.nuvio.app.features.player.cast.castVideoHeight
+import com.nuvio.app.features.player.cast.isAboveFullHd
 import com.nuvio.app.features.player.cast.nextCastSource
 import com.nuvio.app.features.streams.StreamItem
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -18,15 +23,21 @@ import nuvio.composeapp.generated.resources.cast_trying_lighter_source
 import nuvio.composeapp.generated.resources.cast_trying_other_source
 import org.jetbrains.compose.resources.getString
 
-private const val MAX_CAST_SOURCES = 3
+private const val MAX_CAST_SOURCES = 4
 private const val CAST_SOURCE_SEARCH_TIMEOUT_MS = 20_000L
 private const val CAST_SOURCE_POLL_INTERVAL_MS = 250L
+private val ABOVE_FULL_HD_WAIT = 5.seconds
 
 internal class CastSourceAttempts {
     private val triedKeys = mutableSetOf<String>()
     private val triedUrls = mutableSetOf<String>()
     private var fallbacks = 0
-    var currentSizeBytes: Long? = null
+    private var hasTriedAboveFullHd = false
+    private var isLimitedToFullHd = false
+    var current: StreamItem? = null
+        private set
+
+    val allowsAboveFullHd: Boolean get() = !hasTriedAboveFullHd && !isLimitedToFullHd
 
     val isExhausted: Boolean get() = fallbacks >= MAX_CAST_SOURCES
 
@@ -34,7 +45,17 @@ internal class CastSourceAttempts {
         triedKeys.clear()
         triedUrls.clear()
         fallbacks = 0
-        currentSizeBytes = null
+        hasTriedAboveFullHd = false
+        current = null
+    }
+
+    fun forgetReceiver() {
+        reset()
+        isLimitedToFullHd = false
+    }
+
+    fun markRejected() {
+        if (current?.isAboveFullHd == true) isLimitedToFullHd = true
     }
 
     fun markTried(key: String?, url: String?) {
@@ -45,8 +66,10 @@ internal class CastSourceAttempts {
     fun isTried(stream: StreamItem): Boolean =
         stream.playerSourceIdentityKey() in triedKeys || stream.playableDirectUrl in triedUrls
 
-    fun countFallback() {
+    fun moveTo(stream: StreamItem) {
         fallbacks++
+        current = stream
+        if (stream.isAboveFullHd) hasTriedAboveFullHd = true
     }
 }
 
@@ -56,18 +79,25 @@ internal suspend fun PlayerScreenRuntime.castNextSource(
     isTooSlow: Boolean = false,
 ): Boolean {
     attempts.markTried(activeStream?.playerSourceIdentityKey(), activeSourceUrl)
+    if (!isTooSlow) attempts.markRejected()
     if (attempts.isExhausted) return false
-    val maxSizeBytes = if (isTooSlow) (attempts.currentSizeBytes ?: activeStream?.castSizeBytes)?.let { it * 6 / 10 } else null
+    val failed = attempts.current ?: activeStream
     val durationMs = cast.playbackSnapshot.durationMs.takeIf { it > 0L } ?: playbackSnapshot.durationMs
-    val targetSizeBytes = castTargetSizeBytes(cast.receiverBitsPerSecond, durationMs)
+    val limits = castSourceLimits(
+        failedHeight = failed?.castVideoHeight,
+        failedBytes = failed?.castSizeBytes,
+        receiverBitsPerSecond = cast.receiverBitsPerSecond,
+        durationMs = durationMs,
+        isTooSlow = isTooSlow,
+        allowsAboveFullHd = attempts.allowsAboveFullHd,
+    )
     val failedUrl = activeSourceUrl
-    val replacement = withTimeoutOrNull(CAST_SOURCE_SEARCH_TIMEOUT_MS) { findCastSource(attempts, maxSizeBytes, targetSizeBytes) }
+    val replacement = withTimeoutOrNull(CAST_SOURCE_SEARCH_TIMEOUT_MS) { findCastSource(attempts, limits) }
     if (cast.connectionState != CastConnectionState.Connected) return true
     if (activeSourceUrl != failedUrl) return true
     val url = replacement?.playableDirectUrl ?: return false
 
-    attempts.countFallback()
-    attempts.currentSizeBytes = replacement.castSizeBytes
+    attempts.moveTo(replacement)
     val message = if (isTooSlow) Res.string.cast_trying_lighter_source else Res.string.cast_trying_other_source
     NuvioToastController.show(getString(message))
     val positionMs = remotePositionMs(cast) ?: playbackSnapshot.positionMs.coerceAtLeast(0L)
@@ -108,10 +138,10 @@ internal val PlayerScreenRuntime.selectedCastAudio: AudioTrack?
 
 private suspend fun PlayerScreenRuntime.findCastSource(
     attempts: CastSourceAttempts,
-    maxSizeBytes: Long?,
-    targetSizeBytes: Long?,
+    limits: CastSourceLimits,
 ): StreamItem? {
     val videoId = activeVideoId ?: return null
+    val start = TimeSource.Monotonic.markNow()
     try {
         PlayerStreamsRepository.loadSources(
             type = contentType ?: parentMetaType,
@@ -127,10 +157,11 @@ private suspend fun PlayerScreenRuntime.findCastSource(
                 streams = state.groups.flatMap { it.streams },
                 isTried = attempts::isTried,
                 failedAddonId = activeProviderAddonId,
-                maxSizeBytes = maxSizeBytes,
-                targetSizeBytes = targetSizeBytes,
+                limits = limits,
             )
-            if (next == null) {
+            val awaitsAboveFullHd = limits.aboveFullHdBytes != null && !searchDone &&
+                next?.isAboveFullHd != true && start.elapsedNow() < ABOVE_FULL_HD_WAIT
+            if (next == null || awaitsAboveFullHd) {
                 if (searchDone) return null
                 delay(CAST_SOURCE_POLL_INTERVAL_MS)
                 continue
