@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.toArgb
 import com.nuvio.app.features.player.PlayerSettingsRepository
+import com.nuvio.app.features.player.PlayerSettingsUiState
 import com.nuvio.app.features.player.SubtitleStyleState
 import com.nuvio.app.features.player.sanitizePlaybackHeaders
 import kotlinx.coroutines.CoroutineScope
@@ -344,7 +345,8 @@ private class CombinedIosCastController(
         combine(
             PlayerSettingsRepository.uiState,
             snapshotFlow { currentRequest?.subtitles?.usesAssStyle == true },
-        ) { settings, usesAssStyle -> if (usesAssStyle) settings.assSubtitleStyle else settings.subtitleStyle }
+            ::subtitleStyle,
+        )
             .distinctUntilChanged()
             .collectLatest { style ->
                 if (isCasting) delay(STYLE_DEBOUNCE_MS)
@@ -382,8 +384,15 @@ private class CombinedIosCastController(
     override fun disconnect() = backends.forEach { it.disconnect() }
 
     override fun loadMedia(request: CastMediaRequest) {
-        active?.loadMedia(request)
+        val target = active ?: return
+        target.setSubtitleStyle(
+            subtitleStyle(PlayerSettingsRepository.uiState.value, request.subtitles?.usesAssStyle == true),
+        )
+        target.loadMedia(request)
     }
+
+    private fun subtitleStyle(settings: PlayerSettingsUiState, usesAssStyle: Boolean): SubtitleStyleState =
+        if (usesAssStyle) settings.assSubtitleStyle else settings.subtitleStyle
 
     override fun play() {
         active?.play()

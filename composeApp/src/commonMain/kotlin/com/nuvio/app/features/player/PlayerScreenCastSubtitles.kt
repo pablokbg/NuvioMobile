@@ -8,11 +8,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val SELECTION_TIMEOUT_MS = 5_000L
+private const val SELECTION_TIMEOUT_MS = 10_000L
 private const val SWITCHABLE_SELECTION_TIMEOUT_MS = 2_000L
 private const val CHANGE_DEBOUNCE_MS = 1_000L
 private const val JOIN_TIMEOUT_MS = 20_000L
-private const val TRACK_POLL_MS = 500L
+private const val TRACK_POLL_MS = 250L
 
 internal val PlayerScreenRuntime.selectedCastSubtitles: CastSubtitles?
     get() {
@@ -39,10 +39,19 @@ private val PlayerScreenRuntime.mayUseSubtitles: Boolean
             else -> false
         }
 
+private val PlayerScreenRuntime.hasReadTracks: Boolean
+    get() = tracksPlaybackKey == activePlaybackKey && (audioTracks.isNotEmpty() || subtitleTracks.isNotEmpty())
+
 internal suspend fun PlayerScreenRuntime.awaitCastSubtitleSelection(cast: CastController) {
-    if (isSubtitleSelectionSettled || !mayUseSubtitles) return
+    if (isUserExplicitSubtitleSelection || !mayUseSubtitles) return
     val timeoutMs = if (cast.switchesSubtitlesInPlace) SWITCHABLE_SELECTION_TIMEOUT_MS else SELECTION_TIMEOUT_MS
-    withTimeoutOrNull(timeoutMs) { snapshotFlow { isSubtitleSelectionSettled }.first { it } }
+    withTimeoutOrNull(timeoutMs) {
+        while (!hasReadTracks && errorMessage == null) {
+            delay(TRACK_POLL_MS)
+            refreshTracks()
+        }
+        snapshotFlow { isSubtitleSelectionSettled || errorMessage != null }.first { it }
+    }
 }
 
 private fun PlayerScreenRuntime.adoptReceiverSubtitles(subtitles: CastSubtitles?) {
