@@ -51,6 +51,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private static let returnInterval: TimeInterval = 1.5
     private static let connectionErrors: Set<GCKErrorCode> = [
         .networkError, .timeout, .channelNotConnected, .deviceNotConnected, .networkNotReachable,
+        .disconnected, .appDidEnterBackground, .sendBufferFull, .deviceAuthenticationTimeoutFailure,
     ]
 
     private weak var listenerRef: CastBridgeListener?
@@ -248,7 +249,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             audioTrackIndex: audioTrackIndex,
             audioLanguage: audioLanguage
         )
-        if load != self.load { recovery = CastRecovery() }
+        if load != self.load { recovery.startAgain() }
         if load == self.load, abs(startPositionMs - getPositionMs()) < Self.samePositionMs,
            changeSubtitles(client, makeSubtitles) {
             return
@@ -782,7 +783,9 @@ extension NuvioCastBridgeImpl: GCKSessionManagerListener {
 }
 
 extension NuvioCastBridgeImpl: GCKDiscoveryManagerListener {
-    func didUpdateDeviceList() { notifyChanged() }
+    func didUpdateDeviceList() {
+        notifyChanged()
+    }
 }
 
 extension NuvioCastBridgeImpl: GCKRemoteMediaClientListener {

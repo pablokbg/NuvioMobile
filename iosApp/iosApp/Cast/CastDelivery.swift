@@ -9,6 +9,8 @@ struct CastDelivery {
 
     private static let minimumWait: TimeInterval = 8
     private static let minimumSending: TimeInterval = 5
+    private static let warmUpSending: TimeInterval = 8
+    private static let warmUpTransfers = 2
     private static let minimumBytes = 1_000_000
     private static let window = 4
 
@@ -20,8 +22,13 @@ struct CastDelivery {
     func isTooSlow(now: TimeInterval) -> Bool {
         let media = transfers.reduce(0) { $0 + $1.media }
         let wait = transfers.reduce(0) { $0 + $1.wait }
-        if transfers.count > 1, wait >= Self.minimumWait, wait > media { return true }
-        return ongoing.values.contains { now - $0.start > max(Self.minimumSending, 2 * $0.media) }
+        let isWarmingUp = transfers.count <= Self.warmUpTransfers
+        if transfers.count > 1, wait >= Self.minimumWait, wait > (isWarmingUp ? 2 : 1) * media,
+           let last = transfers.last, last.wait > last.media {
+            return true
+        }
+        let shortest = isWarmingUp ? Self.warmUpSending : Self.minimumSending
+        return ongoing.values.contains { now - $0.start > max(shortest, (isWarmingUp ? 3 : 2) * $0.media) }
     }
 
     func bitsPerSecond(now: TimeInterval) -> Int64 {

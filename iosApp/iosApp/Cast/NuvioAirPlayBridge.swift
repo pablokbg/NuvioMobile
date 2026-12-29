@@ -146,7 +146,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
             )
         }
         self.reload = reload
-        recovery = CastRecovery()
+        recovery.startAgain()
         closePlayer()
         phase = .casting
         attempt += 1

@@ -19,18 +19,27 @@ struct CastRecovery {
     private var gapLength: TimeInterval = 0
     private var outageStart: TimeInterval?
     private var waitedUntil: TimeInterval?
+    private var hasReachedReceiver = false
+    private var expectsReceiver = false
 
     static var now: TimeInterval { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000 }
 
     mutating func observe(positionMs current: Int64, isPlaying: Bool, now: TimeInterval = CastRecovery.now) {
         let elapsed = see(now)
         guard isPlaying, current > 0 else { return }
+        hasReachedReceiver = true
         if let gapEnded, now - gapEnded < Self.settling { return }
         outageStart = nil
         waitedUntil = nil
         positionMs = current
         steadyFor += elapsed
         if steadyFor >= Self.steadyTime { attempts = 0 }
+    }
+
+    mutating func startAgain() {
+        let expectsReceiver = expectsReceiver || hasReachedReceiver
+        self = CastRecovery()
+        self.expectsReceiver = expectsReceiver
     }
 
     private mutating func see(_ now: TimeInterval) -> TimeInterval {
@@ -51,7 +60,7 @@ struct CastRecovery {
     }
 
     func canKeepWaiting(now: TimeInterval = CastRecovery.now) -> Bool {
-        guard let outageStart else { return false }
+        guard let outageStart else { return expectsReceiver }
         return now - outageStart < Self.longestOutage && now - (waitedUntil ?? now) < Self.longestAbsence
     }
 

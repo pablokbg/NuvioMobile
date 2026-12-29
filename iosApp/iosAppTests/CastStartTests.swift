@@ -62,6 +62,20 @@ final class CastStartTests: XCTestCase {
         XCTAssertTrue(second.canKeepWaiting(now: 440))
     }
 
+    func testWaitsForAKnownReceiverWhenAnotherVideoStarts() {
+        var recovery = CastRecovery()
+        recovery.startAgain()
+        XCTAssertFalse(recovery.canKeepWaiting(now: 0))
+        for second in 0...5 { recovery.observe(positionMs: Int64(second + 1) * 1000, isPlaying: true, now: TimeInterval(second)) }
+        recovery.startAgain()
+        XCTAssertTrue(recovery.canKeepWaiting(now: 10))
+        recovery.startAgain()
+        XCTAssertTrue(recovery.canKeepWaiting(now: 20))
+        recovery.waitForReceiver(now: 20)
+        for time in stride(from: 30, through: 430, by: 10) { recovery.waitForReceiver(now: TimeInterval(time)) }
+        XCTAssertFalse(recovery.canKeepWaiting(now: 441))
+    }
+
     func testResumesAfterALongLostConnectionButNotAfterSleeping() {
         var recovery = CastRecovery()
         for second in 0...5 { recovery.observe(positionMs: Int64(second + 1) * 1000, isPlaying: true, now: TimeInterval(second)) }
@@ -172,8 +186,10 @@ final class CastStartTests: XCTestCase {
         send(0, 9)
         XCTAssertFalse(delivery.isTooSlow(now: 9))
         send(9, 5)
-        XCTAssertTrue(delivery.isTooSlow(now: 14))
+        XCTAssertFalse(delivery.isTooSlow(now: 14))
         XCTAssertEqual(delivery.bitsPerSecond(now: 14), 32_000_000 / 14)
+        send(14, 5)
+        XCTAssertTrue(delivery.isTooSlow(now: 19))
         (0..<4).forEach { send(TimeInterval(20 + $0), 1) }
         XCTAssertFalse(delivery.isTooSlow(now: 24))
         XCTAssertEqual(delivery.bitsPerSecond(now: 24), 16_000_000)
@@ -182,12 +198,28 @@ final class CastStartTests: XCTestCase {
     func testNoticesASlowTransferBeforeItEnds() {
         var delivery = CastDelivery()
         let id = delivery.started(media: 2, bytes: 20_000_000, now: 10)
-        XCTAssertFalse(delivery.isTooSlow(now: 15))
-        XCTAssertTrue(delivery.isTooSlow(now: 15.5))
-        XCTAssertLessThan(delivery.bitsPerSecond(now: 15.5), 30_000_000)
+        XCTAssertFalse(delivery.isTooSlow(now: 18))
+        XCTAssertTrue(delivery.isTooSlow(now: 18.5))
+        XCTAssertLessThan(delivery.bitsPerSecond(now: 18.5), 30_000_000)
         delivery.dropped(id)
         XCTAssertFalse(delivery.isTooSlow(now: 40))
         XCTAssertEqual(delivery.bitsPerSecond(now: 40), 0)
+    }
+
+    func testForgivesAReceiverThatIsStillStarting() {
+        var delivery = CastDelivery()
+        func send(_ start: TimeInterval, _ length: TimeInterval) {
+            let id = delivery.started(media: 4, bytes: 30_000_000, now: start)
+            XCTAssertFalse(delivery.isTooSlow(now: start + length))
+            delivery.finished(id, requested: start, now: start + length)
+        }
+        send(0, 5)
+        send(5, 9)
+        XCTAssertFalse(delivery.isTooSlow(now: 14))
+        send(14, 3)
+        XCTAssertFalse(delivery.isTooSlow(now: 17))
+        send(17, 7)
+        XCTAssertTrue(delivery.isTooSlow(now: 24))
     }
 
     func testTimesOutUnlessPaused() {
