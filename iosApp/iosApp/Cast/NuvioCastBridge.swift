@@ -795,9 +795,15 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     func getPositionMs() -> Int64 {
         if let start, start.isPending { return start.positionMs }
         guard let client = remoteClient, sessionManager.hasConnectedCastSession(),
-              let state = client.mediaStatus?.playerState, state != .idle, state != .unknown else { return lastPositionMs }
+              let status = client.mediaStatus, status.playerState != .idle, status.playerState != .unknown,
+              !isForeign(status) else { return lastPositionMs }
         lastPositionMs = Self.toMs(client.approximateStreamPosition())
         return lastPositionMs
+    }
+
+    private func isForeign(_ status: GCKMediaStatus) -> Bool {
+        guard let openedURL, let shownURL = status.mediaInformation?.contentURL else { return false }
+        return shownURL != openedURL
     }
 
     func getDurationMs() -> Int64 {
@@ -953,6 +959,9 @@ extension NuvioCastBridgeImpl: GCKRemoteMediaClientListener {
             default:
                 break
             }
+        } else if start?.isLoaded == true, let mediaStatus, isForeign(mediaStatus) {
+            CastDiary.note("NuvioCast: receiver is showing another video")
+            gate.end(stopCasting: false)
         } else if mediaStatus == nil, start?.isLoaded == true, recovery.wasInterrupted(),
                   sessionManager.hasConnectedCastSession() {
             if !resumeSource() { gate.end(stopCasting: false) }
