@@ -92,6 +92,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private var nextDevice: GCKDevice?
     private var returning: CastReturn?
     private var openedURL: URL?
+    private var shownURL: URL?
     private var hasOwnSession = false
     private var suspensionTimer: Timer?
     private var connectionTimer: Timer?
@@ -405,6 +406,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         requestBuilder.startTime = TimeInterval(start.loadPositionMs) / 1000.0
         self.start = start
         openedURL = media.url
+        shownURL = nil
         let request = client.loadMedia(with: requestBuilder.build())
         request.delegate = self
         loadRequestID = request.requestID
@@ -558,6 +560,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         guard let openAgain, emptiedAt.map({ now - $0 > Self.emptyingInterval }) ?? true else { return false }
         CastDiary.note("NuvioCast: receiver is full and does not move, sending the video again")
         emptiedAt = now
+        stall.reset()
         openAgain(getPositionMs(), false)
         return true
     }
@@ -645,7 +648,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         bindRemoteClient(client)
         let status = client.mediaStatus
         let isActive = status.map { $0.playerState != .idle && $0.playerState != .unknown } ?? false
-        let isOwn = isActive && status?.mediaInformation?.contentURL == openedURL
+        let isOwn = isActive && status?.mediaInformation?.contentURL.map { $0 == openedURL || $0 == shownURL } == true
         if let next, isOwn || !isActive {
             next()
         } else if isOwn {
@@ -802,8 +805,8 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func isForeign(_ status: GCKMediaStatus) -> Bool {
-        guard let openedURL, let shownURL = status.mediaInformation?.contentURL else { return false }
-        return shownURL != openedURL
+        guard let shownURL, let current = status.mediaInformation?.contentURL else { return false }
+        return current != shownURL && current != openedURL
     }
 
     func getDurationMs() -> Int64 {
@@ -975,6 +978,7 @@ extension NuvioCastBridgeImpl: GCKRequestDelegate {
     func requestDidComplete(_ request: GCKRequest) {
         if request.requestID == loadRequestID {
             start?.isLoaded = true
+            shownURL = remoteClient?.mediaStatus?.mediaInformation?.contentURL
         } else if request.requestID == seekRequestID {
             start?.seekFinished(succeeded: true)
         }
