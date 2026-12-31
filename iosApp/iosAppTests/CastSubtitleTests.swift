@@ -2,6 +2,20 @@ import XCTest
 @testable import Nuvio
 
 final class CastSubtitleTests: XCTestCase {
+    func testShowsTheChosenSubtitleWhenTheReceiverPicksAnother() {
+        let tracks: [NSNumber] = [1, 2, 3]
+        XCTAssertEqual(CastTextTracks.selection(tracks, active: [], slot: 0), [1])
+        XCTAssertEqual(CastTextTracks.selection(tracks, active: [1], slot: 2), [3])
+        XCTAssertEqual(CastTextTracks.selection(tracks, active: [1], slot: nil), [])
+    }
+
+    func testKeepsTheReceiverSelectionWhenItIsRight() {
+        let tracks: [NSNumber] = [1, 2, 3]
+        XCTAssertNil(CastTextTracks.selection(tracks, active: [9, 3], slot: 2))
+        XCTAssertNil(CastTextTracks.selection(tracks, active: [9], slot: nil))
+        XCTAssertNil(CastTextTracks.selection([], active: [], slot: 0))
+    }
+
     func testParsesSrtKeepingLines() {
         let cues = CastSubtitleParser.parse(Data("1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>Hola</i>\r\n- ¿Qué?\r\n\r\n".utf8))
         XCTAssertEqual(cues, [CastSubtitleCue(startMs: 1_500, endMs: 3_000, text: "Hola\n- ¿Qué?")])

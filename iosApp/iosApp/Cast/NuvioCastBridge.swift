@@ -75,7 +75,6 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private var subtitleStyle = CastSubtitleStyle.standard
     private var load: CastLoad?
     private var listsSubtitles = false
-    private var wantsSubtitles = false
     private var hasRequestedSubtitles = false
     private var showsSubtitles = false
     private var subtitleSlot = 0
@@ -343,8 +342,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
         bindRemoteClient(client)
         listsSubtitles = false
-        wantsSubtitles = choice != nil
-        showsSubtitles = wantsSubtitles
+        showsSubtitles = choice != nil
         subtitleSlot = 0
         openAgain = nil
         hasRequestedSubtitles = false
@@ -377,7 +375,6 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             guard media.isConverted else { return }
             self.openAgain = { [weak self, weak client] position, isExact in
                 guard let self, let client else { return }
-                self.wantsSubtitles = self.showsSubtitles
                 self.hasRequestedSubtitles = false
                 self.open(media, metadata: metadata, positionMs: position, isExact: isExact, client: client)
             }
@@ -428,7 +425,6 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private func changeSubtitles(_ client: GCKRemoteMediaClient, _ make: () -> CastSubtitles?) -> Bool {
         let tracks = textTracks(client)
         guard listsSubtitles, start?.isPending == false, !tracks.isEmpty else { return false }
-        wantsSubtitles = false
         if let subtitles = make() {
             guard let slot = source.replaceSubtitles(subtitles), tracks.indices.contains(slot) else {
                 subtitles.cancel()
@@ -442,16 +438,19 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             showsSubtitles = false
             client.setActiveTrackIDs([])
         }
+        hasRequestedSubtitles = true
         notifyChanged()
         return true
     }
 
     private func showOpeningSubtitles(_ client: GCKRemoteMediaClient) {
-        let tracks = textTracks(client)
-        guard listsSubtitles, wantsSubtitles, client.mediaStatus?.activeTrackIDs?.isEmpty != false,
-              tracks.indices.contains(subtitleSlot) else { return }
+        guard listsSubtitles, let selection = CastTextTracks.selection(
+            textTracks(client),
+            active: client.mediaStatus?.activeTrackIDs ?? [],
+            slot: showsSubtitles ? subtitleSlot : nil
+        ) else { return }
         hasRequestedSubtitles = true
-        client.setActiveTrackIDs([tracks[subtitleSlot]])
+        client.setActiveTrackIDs(selection)
     }
 
     private func textTracks(_ client: GCKRemoteMediaClient) -> [NSNumber] {
