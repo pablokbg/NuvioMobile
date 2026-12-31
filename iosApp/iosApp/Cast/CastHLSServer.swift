@@ -15,6 +15,8 @@ final class CastHLSServer: CastLocalServer {
     private static let attempts = 4
     private static let maximumConnections = 16
     private static let closingTime: TimeInterval = 10
+    private static let askingTime: TimeInterval = 15
+    private static let heldMs: Int64 = 2_000
     private static let maximumHeaderBytes = 16_384
 
     private let queue = DispatchQueue(label: "com.nuvio.cast.hls-server")
@@ -36,6 +38,10 @@ final class CastHLSServer: CastLocalServer {
     private var waiting: [Int: [NWConnection]] = [:]
     private var requestedAt: [ObjectIdentifier: TimeInterval] = [:]
     private var target: Int?
+    private var delivered: Int?
+    private var deliveredAt: TimeInterval?
+    private var complete: Set<Int> = []
+    private var needsKeyframe: Set<Int> = []
     private static let chunkBytes = 524_288
     private var isProducing = false
     private var delivery = CastDelivery()
@@ -116,6 +122,14 @@ final class CastHLSServer: CastLocalServer {
     }
 
     var isTooSlow: Bool { queue.sync { delivery.isTooSlow(now: ProcessInfo.processInfo.systemUptime) } }
+
+    func isReceiverFull(at positionMs: Int64) -> Bool {
+        queue.sync {
+            guard let delivered, let deliveredAt, delivered + 1 < remuxer.plan.count else { return false }
+            return waiting.isEmpty && transfers.isEmpty && CastRecovery.now - deliveredAt > Self.askingTime &&
+                remuxer.plan.milliseconds(of: delivered).end - positionMs > Self.heldMs
+        }
+    }
 
     var hasMoved: Bool { CastMediaServer.hasMoved(from: localAddress) }
 
@@ -269,7 +283,7 @@ final class CastHLSServer: CastLocalServer {
         let start = announcesStart && startMs > 0 ? "#EXT-X-START:TIME-OFFSET=\(startMs / 1000)\n" : ""
         let playlist = remuxer.masterPlaylist.replacingOccurrences(
             of: "#EXT-X-INDEPENDENT-SEGMENTS\n",
-            with: "#EXT-X-INDEPENDENT-SEGMENTS\n" + start
+            with: (remuxer.plan.isIndependent ? "#EXT-X-INDEPENDENT-SEGMENTS\n" : "") + start
         )
         guard listsSubtitles else { return playlist }
         let language = slots[0].subtitles?.language ?? "und"
@@ -290,6 +304,13 @@ final class CastHLSServer: CastLocalServer {
     private func deliver(_ index: Int, _ connection: NWConnection) {
         target = index
         requestedAt[ObjectIdentifier(connection)] = ProcessInfo.processInfo.systemUptime
+        let isContinuing = delivered.map { $0 + 1 == index } ?? false
+        if !isContinuing, !remuxer.plan.isIndependent(index), segments[index] == nil || !complete.contains(index) {
+            segments[index] = nil
+            needsKeyframe.insert(index)
+        }
+        delivered = index
+        deliveredAt = nil
         if let data = segments[index] {
             send(index, data, connection)
         } else {
@@ -301,18 +322,19 @@ final class CastHLSServer: CastLocalServer {
     private func produceNext() {
         guard !isProducing, listener != nil, let index = nextIndex() else { return }
         isProducing = true
+        let isComplete = needsKeyframe.remove(index) != nil
         production.async { [weak self] in
             guard let self else { return }
-            let data = segment(index)
-            self.queue.async { self.finish(index, data) }
+            let data = segment(index, fromKeyframe: isComplete)
+            self.queue.async { self.finish(index, data, isComplete) }
         }
     }
 
-    private func segment(_ index: Int) -> Data? {
+    private func segment(_ index: Int, fromKeyframe: Bool) -> Data? {
         var attempt = 1
         var hasNoted = false
         while !remuxer.isCancelled {
-            if let data = try? remuxer.segment(index) { return data }
+            if let data = try? remuxer.segment(index, fromKeyframe: fromKeyframe) { return data }
             let hasNetwork = CastMediaServer.wifiAddress() != nil
             if hasNetwork || !hasNoted { CastDiary.note("NuvioCast: segment failed (attempt %ld, wifi %d)", attempt, hasNetwork ? 1 : 0) }
             hasNoted = true
@@ -328,19 +350,30 @@ final class CastHLSServer: CastLocalServer {
         let now = ProcessInfo.processInfo.systemUptime
         let id = ObjectIdentifier(connection)
         let requested = requestedAt[id] ?? now
-        let media = TimeInterval(remuxer.plan.length(index)) / TimeInterval(HLSSegmentPlan.timescale)
+        let start = remuxer.plan.starts[complete.contains(index) ? remuxer.plan.keyframe(before: index) : index]
+        let media = TimeInterval(remuxer.plan.end(of: index) - start) / TimeInterval(HLSSegmentPlan.timescale)
         let transfer = delivery.started(media: media, bytes: data.count, now: now)
         transfers[id] = transfer
         respond(connection, "200 OK", "video/iso.segment", data) { [weak self] in
-            self?.delivery.finished(transfer, requested: requested, now: ProcessInfo.processInfo.systemUptime)
+            guard let self else { return }
+            delivery.finished(transfer, requested: requested, now: ProcessInfo.processInfo.systemUptime)
+            transfers[id] = nil
+        } onReceived: { [weak self] in
+            guard let self, delivered == index else { return }
+            deliveredAt = CastRecovery.now
         }
     }
 
-    private func finish(_ index: Int, _ data: Data?) {
+    private func finish(_ index: Int, _ data: Data?, _ isComplete: Bool) {
         isProducing = false
+        guard isComplete || !needsKeyframe.contains(index) else {
+            produceNext()
+            return
+        }
         let connections = waiting.removeValue(forKey: index) ?? []
         if let data, listener != nil {
             segments[index] = data
+            if isComplete { complete.insert(index) } else { complete.remove(index) }
             connections.forEach { send(index, data, $0) }
             trim()
         } else {
@@ -382,7 +415,8 @@ final class CastHLSServer: CastLocalServer {
         _ status: String,
         _ type: String? = nil,
         _ body: Data = Data(),
-        onSent: @escaping () -> Void = {}
+        onSent: @escaping () -> Void = {},
+        onReceived: @escaping () -> Void = {}
     ) {
         var lines = [
             "HTTP/1.1 \(status)",
@@ -425,15 +459,16 @@ final class CastHLSServer: CastLocalServer {
                     self?.lastContact = CastRecovery.now
                     guard isLast else { return }
                     onSent()
-                    if let connection { self?.close(connection) }
+                    if let connection { self?.close(connection, onReceived) }
                 }
             )
             offset = end
         } while offset < body.endIndex
     }
 
-    private func close(_ connection: NWConnection) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { [weak connection] _, _, _, _ in
+    private func close(_ connection: NWConnection, _ onReceived: @escaping () -> Void = {}) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { [weak connection] _, _, isComplete, error in
+            if isComplete || error == .posix(.ECONNRESET) { onReceived() }
             connection?.cancel()
         }
         queue.asyncAfter(deadline: .now() + Self.closingTime) { connection.cancel() }

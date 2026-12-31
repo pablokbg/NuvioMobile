@@ -91,6 +91,8 @@ final class CastReceiverSource {
 
     var isTooSlow: Bool { server?.isTooSlow == true }
 
+    func isReceiverFull(at positionMs: Int64) -> Bool { server?.isReceiverFull(at: positionMs) == true }
+
     var hasMoved: Bool { server?.hasMoved == true }
 
     var isUnreachable: Bool { server?.isUnreachable == true }

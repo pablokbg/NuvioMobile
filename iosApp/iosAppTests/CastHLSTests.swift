@@ -21,6 +21,44 @@ final class CastHLSTests: XCTestCase {
         XCTAssertEqual(plan.index(atMs: 99_000), 9)
     }
 
+    func testSplitsLongHeavyStretches() throws {
+        let plan = try XCTUnwrap(HLSSegmentPlan(
+            keyframes: [0, 10, 20, 30].map { $0 * second },
+            offsets: [0, 3_000_000, 27_000_000, 30_000_000],
+            end: 40 * second,
+            bandwidth: 6_000_000
+        ))
+        XCTAssertEqual(plan.count, 9)
+        XCTAssertFalse(plan.isIndependent)
+        XCTAssertTrue(plan.isIndependent(1))
+        XCTAssertFalse(plan.isIndependent(2))
+        XCTAssertEqual(plan.keyframe(before: 6), 1)
+        XCTAssertEqual(plan.starts[7], 20 * second)
+        XCTAssertEqual(plan.startMs(near: 18_000), 10_200)
+        XCTAssertFalse(plan.mediaPlaylist.contains("#EXT-X-INDEPENDENT-SEGMENTS"))
+    }
+
+    func testKeepsLightStretchesWhole() throws {
+        let plan = try XCTUnwrap(HLSSegmentPlan(
+            keyframes: [0, 10, 20].map { $0 * second },
+            offsets: [0, 3_000_000, 6_000_000],
+            end: 30 * second,
+            bandwidth: 2_400_000
+        ))
+        XCTAssertEqual(plan.starts, [0, 10, 20].map { $0 * second })
+        XCTAssertTrue(plan.mediaPlaylist.contains("#EXT-X-INDEPENDENT-SEGMENTS"))
+    }
+
+    func testDecodeTimesContinueBetweenPieces() throws {
+        let first = [Int64(0), 9_000, 3_000, 6_000]
+        let second = [Int64(24_000), 18_000, 12_000, 15_000, 21_000]
+        let previous = FragmentedMP4.reordering(first, end: 12_000, continuing: nil)
+        let timing = FragmentedMP4.decodeTimes(second, end: 27_000, continuing: previous)
+        XCTAssertGreaterThan(try XCTUnwrap(timing.decodes.first), previous.lastDecode)
+        XCTAssertEqual(timing.decodes, timing.decodes.sorted())
+        XCTAssertTrue(zip(timing.decodes, second).allSatisfy { $0 <= $1 })
+    }
+
     func testRepeatedTimestampsDoNotCrash() {
         let samples = [Int64(0), 0, 0].map { FragmentedMP4.VideoSample(presentation: $0, isKeyframe: $0 == 0, data: Data([1])) }
         let data = FragmentedMP4.segment(sequence: 0, video: samples, videoEnd: second, audio: [], firstAudioFrame: 0)

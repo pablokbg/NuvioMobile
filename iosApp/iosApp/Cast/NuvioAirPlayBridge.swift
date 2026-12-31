@@ -373,10 +373,11 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
             bridge.grace.hold()
             let isStalled = bridge.hasStarted && bridge.stall.advance(
                 isBuffering: bridge.getIsBuffering(),
-                isSlow: bridge.source.isTooSlow,
+                isSlow: bridge.source.isTooSlow || bridge.isReceiverFull,
                 now: ProcessInfo.processInfo.systemUptime
             )
-            if !bridge.hasReportedSlowness, !bridge.source.isUnreachable, isStalled || (!bridge.hasStarted && bridge.source.isTooSlow) {
+            if !bridge.hasReportedSlowness, bridge.isReceiverFull || !bridge.source.isUnreachable,
+               isStalled || (!bridge.hasStarted && (bridge.source.isTooSlow || bridge.isReceiverFull)) {
                 bridge.hasReportedSlowness = true
                 bridge.listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
             }
@@ -414,8 +415,10 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         }
     }
 
+    private var isReceiverFull: Bool { source.isReceiverFull(at: hasStarted ? getPositionMs() : startPositionMs) }
+
     private func waitForReceiver() -> Bool {
-        guard !hasStarted, let reload, recovery.canKeepWaiting(), source.isUnreachable else { return false }
+        guard !hasStarted, let reload, recovery.canKeepWaiting(), source.isUnreachable, !isReceiverFull else { return false }
         CastDiary.note("NuvioAirPlay: receiver cannot reach this device, waiting")
         recovery.waitForReceiver()
         attempt += 1

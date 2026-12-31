@@ -505,7 +505,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             openWithoutSubtitles = nil
             rejectSource()
         case .wait, .none:
-            if source.isTooSlow { reportSlowness() }
+            if source.isTooSlow || (isReceiverFull && status?.playerState == .buffering) { reportSlowness() }
         }
     }
 
@@ -515,7 +515,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             guard let self, self.start?.isPending == false else { return }
             let isStalled = self.stall.advance(
                 isBuffering: self.getIsBuffering(),
-                isSlow: self.source.isTooSlow,
+                isSlow: self.source.isTooSlow || self.isReceiverFull,
                 now: ProcessInfo.processInfo.systemUptime
             )
             self.recovery.observe(positionMs: self.getPositionMs(), isPlaying: self.getIsPlaying())
@@ -527,9 +527,11 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func reportSlowness() {
-        guard !hasReportedSlowness, !source.isUnreachable else { return }
+        guard !hasReportedSlowness, isReceiverFull || !source.isUnreachable else { return }
         hasReportedSlowness = true
-        CastDiary.note("NuvioCast: receiver too slow (%lld kbps)", getReceiverBitsPerSecond() / 1000)
+        CastDiary.note(
+            "NuvioCast: receiver too slow (%lld kbps, full %d)", getReceiverBitsPerSecond() / 1000, isReceiverFull ? 1 : 0
+        )
         listenerRef?.onCastFailure(code: CastFailureCode.sourceTooSlow.rawValue)
     }
 
@@ -665,8 +667,10 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             .first { $0.deviceID == device.deviceID } ?? device
     }
 
+    private var isReceiverFull: Bool { source.isReceiverFull(at: getPositionMs()) }
+
     private func waitForReceiver() -> Bool {
-        guard let start, start.isPending, recovery.canKeepWaiting(), source.isUnreachable else { return false }
+        guard let start, start.isPending, recovery.canKeepWaiting(), source.isUnreachable, !isReceiverFull else { return false }
         CastDiary.note("NuvioCast: receiver cannot reach this device, waiting")
         recovery.waitForReceiver()
         source.stop()

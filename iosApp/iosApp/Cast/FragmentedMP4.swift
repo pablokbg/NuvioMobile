@@ -7,6 +7,11 @@ enum FragmentedMP4 {
         let data: Data
     }
 
+    struct Reordering: Equatable {
+        let delay: Int64
+        let lastDecode: Int64
+    }
+
     static let audioFrameLength: Int64 = 1024
 
     static func segment(
@@ -14,9 +19,10 @@ enum FragmentedMP4 {
         video: [VideoSample],
         videoEnd: Int64,
         audio: [Data],
-        firstAudioFrame: Int64
+        firstAudioFrame: Int64,
+        reordering: Reordering? = nil
     ) -> Data {
-        let timing = decodeTimes(video.map(\.presentation), end: videoEnd)
+        let timing = decodeTimes(video.map(\.presentation), end: videoEnd, continuing: reordering)
         var videoRun = Data()
         var hasEarlySamples = false
         for (index, sample) in video.enumerated() {
@@ -70,12 +76,27 @@ enum FragmentedMP4 {
         return result
     }
 
-    static func decodeTimes(_ presentations: [Int64], end: Int64) -> (decodes: [Int64], durations: [UInt32]) {
+    static func reordering(_ presentations: [Int64], end: Int64, continuing previous: Reordering?) -> Reordering {
+        Reordering(
+            delay: delay(presentations, previous),
+            lastDecode: decodeTimes(presentations, end: end, continuing: previous).decodes.last ?? 0
+        )
+    }
+
+    private static func delay(_ presentations: [Int64], _ previous: Reordering?) -> Int64 {
+        max(previous?.delay ?? 0, zip(presentations.sorted(), presentations).map { $0 - $1 }.max() ?? 0)
+    }
+
+    static func decodeTimes(
+        _ presentations: [Int64],
+        end: Int64,
+        continuing previous: Reordering? = nil
+    ) -> (decodes: [Int64], durations: [UInt32]) {
         let ordered = presentations.sorted()
-        let delay = zip(ordered, presentations).map { $0 - $1 }.max() ?? 0
+        let delay = delay(presentations, previous)
         var decodes: [Int64] = []
         for (index, time) in ordered.enumerated() {
-            decodes.append(max(time - delay, Int64(index), (decodes.last ?? -1) + 1))
+            decodes.append(max(time - delay, Int64(index), (decodes.last ?? previous?.lastDecode ?? -1) + 1))
         }
         let durations = decodes.indices.map { index -> UInt32 in
             let next = index + 1 < decodes.count ? decodes[index + 1] : max(end - delay, decodes[index] + 1)

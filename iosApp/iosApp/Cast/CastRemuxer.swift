@@ -66,6 +66,7 @@ final class CastRemuxer {
     private var isWaitingForKeyframe = true
     private var hasEnded = false
     private var waitingStart: Int64 = 0
+    private var reordering: FragmentedMP4.Reordering?
 
     static func open(
         url: String,
@@ -110,12 +111,13 @@ final class CastRemuxer {
                 throw CastRemuxError.unsupported
             }
             let keyframes = Self.keyframes(video)
-            guard let origin = keyframes.first else { throw CastRemuxError.unsupported }
+            guard let origin = keyframes.first?.time else { throw CastRemuxError.unsupported }
             let base = video.pointee.time_base
             let length = Self.duration(input, video)
             guard length > 0,
                   let plan = HLSSegmentPlan(
-                      keyframes: keyframes.map { Self.ticks($0 - origin, base) },
+                      keyframes: keyframes.map { Self.ticks($0.time - origin, base) },
+                      offsets: keyframes.map(\.offset),
                       end: length,
                       bandwidth: Self.bandwidth(input, length)
                   )
@@ -171,16 +173,17 @@ final class CastRemuxer {
         }
     }
 
-    func segment(_ index: Int) throws -> Data {
+    func segment(_ index: Int, fromKeyframe: Bool = false) throws -> Data {
         guard index >= 0, index < plan.count else { throw CastRemuxError.failed }
-        if nextSegment != index { try seek(to: index) }
+        if fromKeyframe || nextSegment != index { try seek(to: plan.keyframe(before: index)) }
         let end = plan.end(of: index)
         let isLast = index == plan.count - 1
-        var cut = isLast ? nil : cutIndex(end)
+        let needsKeyframe = plan.isIndependent(index + 1)
+        var cut = isLast ? nil : cutIndex(end, needsKeyframe)
         while !hasEnded, cut == nil || !audio.covers(end) {
             let countBefore = video.count
             try readPacket()
-            if !isLast, cut == nil, video.count > countBefore { cut = cutIndex(end) }
+            if !isLast, cut == nil, video.count > countBefore { cut = cutIndex(end, needsKeyframe) }
             if let last = video.last, last.presentation > end + Self.maximumAudioLag, !audio.covers(end) {
                 try audio.padWithSilence(to: end)
             }
@@ -195,17 +198,28 @@ final class CastRemuxer {
         video.removeFirst(samples.count)
         let sound = audio.take(until: end)
         nextSegment = index + 1
+        let times = samples.map(\.presentation)
+        let videoEnd = needsKeyframe ? end : Self.end(of: times)
+        let previous = samples[0].isKeyframe ? nil : reordering
+        reordering = FragmentedMP4.reordering(times, end: videoEnd, continuing: previous)
         return FragmentedMP4.segment(
             sequence: index,
             video: samples,
-            videoEnd: end,
+            videoEnd: videoEnd,
             audio: sound.frames,
-            firstAudioFrame: sound.first
+            firstAudioFrame: sound.first,
+            reordering: previous
         )
     }
 
-    private func cutIndex(_ end: Int64) -> Int? {
-        video.firstIndex { $0.isKeyframe && $0.presentation >= end - Self.boundaryTolerance }
+    private static func end(of times: [Int64]) -> Int64 {
+        let last = times.sorted().suffix(2)
+        guard let first = last.first, let final = last.last else { return 0 }
+        return final + max(1, final - first)
+    }
+
+    private func cutIndex(_ end: Int64, _ needsKeyframe: Bool) -> Int? {
+        video.firstIndex { ($0.isKeyframe || !needsKeyframe) && $0.presentation >= end - Self.boundaryTolerance }
     }
 
     private func seek(to index: Int) throws {
@@ -279,11 +293,11 @@ final class CastRemuxer {
         return max(1_000_000, size * 8 / max(1, length / HLSSegmentPlan.timescale))
     }
 
-    private static func keyframes(_ stream: UnsafeMutablePointer<AVStream>) -> [Int64] {
+    private static func keyframes(_ stream: UnsafeMutablePointer<AVStream>) -> [(time: Int64, offset: Int64)] {
         (0..<avformat_index_get_entries_count(stream)).compactMap { index in
             guard let entry = avformat_index_get_entry(stream, index),
                   entry.pointee.flags & AVINDEX_KEYFRAME != 0 else { return nil }
-            return entry.pointee.timestamp
+            return (entry.pointee.timestamp, entry.pointee.pos)
         }
     }
 
