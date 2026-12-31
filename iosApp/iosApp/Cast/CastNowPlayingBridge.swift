@@ -86,7 +86,11 @@ final class CastNowPlayingBridge: NSObject, NuvioCastBridge, CastBridgeListener,
         if Thread.isMainThread { refresh() } else { DispatchQueue.main.async { [weak self] in self?.refresh() } }
     }
 
-    func onCastFailure(code: Int32) { listenerRef?.onCastFailure(code: code) }
+    func onCastFailure(code: Int32) {
+        let reason = CastFailureCode(rawValue: code).map { "\($0)" } ?? "\(code)"
+        CastDiary.note("CastPulse: cast failure (%@)", reason)
+        listenerRef?.onCastFailure(code: code)
+    }
 
     // MARK: NuvioCastBridge
 
