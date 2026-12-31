@@ -112,6 +112,17 @@ final class CastHLSTests: XCTestCase {
         XCTAssertFalse(memory.needsReload(plan: plan, delivered: 13, from: 105_000, to: 250_000))
     }
 
+    func testReturnsAFewSecondsWithoutReloadingLightVideo() throws {
+        let plan = try XCTUnwrap(HLSSegmentPlan(keyframes: (0..<30).map { Int64($0) * 10 * second }, end: 300 * second))
+        var light = CastReceiverMemory()
+        (8...13).forEach { light.hold($0, bytes: 5_000_000) }
+        XCTAssertFalse(light.needsReload(plan: plan, delivered: 13, from: 105_000, to: 95_000))
+        XCTAssertTrue(light.needsReload(plan: plan, delivered: 13, from: 105_000, to: 75_000))
+        var heavy = CastReceiverMemory()
+        (8...13).forEach { heavy.hold($0, bytes: 9_000_000) }
+        XCTAssertTrue(heavy.needsReload(plan: plan, delivered: 13, from: 105_000, to: 95_000))
+    }
+
     func testFindsTheNextStretchThatCanStart() throws {
         let plan = try XCTUnwrap(HLSSegmentPlan(
             keyframes: [0, 10, 20, 30].map { $0 * second },
