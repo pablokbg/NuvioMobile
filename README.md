@@ -60,6 +60,7 @@ El icono se cambia en **Perfil → Apariencia → Icono de la app**. A los color
 - Barra de reproducción en la pantalla de inicio durante el envío, con pausa y acceso directo al reproductor.
 - Envío de fuentes 4K a los receptores que las admiten.
 - Cambio automático de fuente, sin perder la posición, cuando el receptor rechaza un vídeo 4K, lo reinicia varias veces o la red no alcanza la velocidad que necesita: primero otra 4K más ligera y después una de 1080p.
+- Paso automático de Google Cast a DLNA, en la misma TV y en el mismo minuto, cuando el receptor no puede con un vídeo y no queda otra fuente.
 - Cambio de la pista de audio de un MKV durante el envío por Google Cast y AirPlay.
 - Reanudación desde la última posición de reproducción y cambio de protocolo sin perderla.
 - Control desde la aplicación y desde los controles multimedia del sistema.
@@ -93,7 +94,7 @@ El icono se cambia en **Perfil → Apariencia → Icono de la app**. A los color
 <summary><b>Estado de las pruebas</b></summary>
 
 - **En iPhone, con TV físicas:** envío y subtítulos por los tres protocolos, controles en la pantalla de bloqueo y, por Google Cast, cambio automático de fuente si la TV no admite 4K.
-- **En el simulador, con TV físicas:** 4K por Google Cast y DLNA, cambio de audio por Google Cast, paso de un protocolo a otro y, con el dispositivo bloqueado, recuperación por Google Cast y DLNA tras un minuto sin red, tanto si falla en la TV como en el iPhone.
+- **En el simulador, con TV físicas:** 4K por Google Cast y DLNA, cambio de audio por Google Cast, paso de un protocolo a otro, saltos en películas pesadas y, con el dispositivo bloqueado, recuperación por Google Cast y DLNA tras un minuto sin red, tanto si falla en la TV como en el iPhone.
 - **Pendiente de confirmar en iPhone:** envíos largos con el dispositivo bloqueado, audio convertido por DLNA, recuperación por AirPlay y paso a una fuente 4K más ligera (probado por DLNA con un receptor simulado).
 - **Limitación conocida:** cambiar los subtítulos recarga el vídeo en la misma posición por DLNA; por Google Cast, solo tras once cambios en un mismo envío.
 
