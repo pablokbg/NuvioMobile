@@ -666,7 +666,7 @@ private fun BoxScope.RenderPlaybackOverlays(
         stillWatchingCountdown = stillWatchingCountdown,
         onContinueStillWatching = { if (!partyBlocksControl()) onStillWatchingContinue() },
         onExitStillWatching = { exitFromStillWatching() },
-        errorMessage = errorMessage,
+        errorMessage = errorMessage.takeUnless { castController?.isCasting == true },
             onDismissError = {
                 flushWatchProgress()
                 args.onBack()
