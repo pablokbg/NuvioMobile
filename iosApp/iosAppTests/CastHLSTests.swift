@@ -112,6 +112,18 @@ final class CastHLSTests: XCTestCase {
         XCTAssertFalse(memory.needsReload(plan: plan, delivered: 13, from: 105_000, to: 250_000))
     }
 
+    func testFindsTheNextStretchThatCanStart() throws {
+        let plan = try XCTUnwrap(HLSSegmentPlan(
+            keyframes: [0, 10, 20, 30].map { $0 * second },
+            offsets: [0, 31_000_000, 62_000_000, 65_000_000],
+            end: 40 * second,
+            bandwidth: 20_000_000
+        ))
+        XCTAssertEqual(plan.nextStartMs(after: 8_700), 10_200)
+        XCTAssertEqual(plan.nextStartMs(after: 10_200), 20_200)
+        XCTAssertNil(plan.nextStartMs(after: 39_000))
+    }
+
     func testRejectsUnusableIndexes() {
         XCTAssertNil(HLSSegmentPlan(keyframes: [], end: 10 * second))
         XCTAssertNil(HLSSegmentPlan(keyframes: [0], end: 61 * second))

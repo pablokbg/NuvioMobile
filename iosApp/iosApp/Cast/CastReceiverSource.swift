@@ -96,6 +96,8 @@ final class CastReceiverSource {
         return server?.isReceiverFull(at: positionMs, silence: silence) == true
     }
 
+    func nextStartMs(after positionMs: Int64) -> Int64? { server?.nextStartMs(after: positionMs) }
+
     func needsReload(from positionMs: Int64, to targetMs: Int64) -> Bool {
         server?.needsReload(from: positionMs, to: targetMs) == true
     }

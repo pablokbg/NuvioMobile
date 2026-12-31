@@ -85,6 +85,12 @@ struct HLSSegmentPlan: Equatable {
         return positionMs - start > Self.maximumRewindMs ? positionMs : start
     }
 
+    func nextStartMs(after positionMs: Int64) -> Int64? {
+        let current = index(atMs: positionMs)
+        guard let next = (current + 1..<max(count, current + 1)).first(where: { independent[$0] }) else { return nil }
+        return milliseconds(of: next).start + Self.startMarginMs
+    }
+
     func milliseconds(of index: Int) -> (start: Int64, end: Int64) {
         (starts[index] * 1000 / Self.timescale, end(of: index) * 1000 / Self.timescale)
     }

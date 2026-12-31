@@ -86,8 +86,10 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private var recovery = CastRecovery()
     private var reload: ((Int64) -> Void)?
     private var hasReportedSlowness = false
+    private var slownessReportedAt: TimeInterval?
     private var emptiedAt: TimeInterval?
-    private static let emptyingInterval: TimeInterval = 120
+    private static let emptyingInterval: TimeInterval = 600
+    private static let replacementTime: TimeInterval = 40
     private var refreshTimer: Timer?
     private var nextDevice: GCKDevice?
     private var returning: CastReturn?
@@ -313,7 +315,10 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             audioTrackIndex: audioTrackIndex,
             audioLanguage: audioLanguage
         )
-        if load != self.load { recovery.startAgain() }
+        if load != self.load {
+            recovery.startAgain()
+            emptiedAt = nil
+        }
         if load == self.load, abs(startPositionMs - getPositionMs()) < Self.samePositionMs,
            changeSubtitles(client, makeSubtitles) {
             return
@@ -322,6 +327,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         loadCount += 1
         stall.reset()
         hasReportedSlowness = false
+        slownessReportedAt = nil
         let metadata = GCKMediaMetadata(metadataType: .movie)
         metadata.setString(title, forKey: kGCKMetadataKeyTitle)
         if !subtitle.isEmpty { metadata.setString(subtitle, forKey: kGCKMetadataKeySubtitle) }
@@ -542,7 +548,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             self.recovery.observe(positionMs: self.getPositionMs(), isPlaying: self.getIsPlaying())
             if self.remoteClient?.mediaStatus?.playerState == .paused { self.recovery.paused() }
             if isStalled {
-                if self.isReceiverFull, self.emptyReceiver() { return }
+                if self.isReceiverFull, self.emptyReceiver() || self.skipStretch() { return }
                 self.reportSlowness()
             }
             if self.getIsPlaying() || self.getIsBuffering() { self.followAddress() }
@@ -565,9 +571,20 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         return true
     }
 
+    private func skipStretch() -> Bool {
+        guard let openAgain, let slownessReportedAt, CastRecovery.now - slownessReportedAt > Self.replacementTime,
+              let next = source.nextStartMs(after: getPositionMs()) else { return false }
+        CastDiary.note("NuvioCast: receiver cannot hold this stretch, moving to the next one")
+        emptiedAt = CastRecovery.now
+        stall.reset()
+        openAgain(next, true)
+        return true
+    }
+
     private func reportSlowness() {
         guard !hasReportedSlowness, isReceiverFull || !source.isUnreachable else { return }
         hasReportedSlowness = true
+        slownessReportedAt = CastRecovery.now
         CastDiary.note(
             "NuvioCast: receiver too slow (%lld kbps, full %d)", getReceiverBitsPerSecond() / 1000, isReceiverFull ? 1 : 0
         )

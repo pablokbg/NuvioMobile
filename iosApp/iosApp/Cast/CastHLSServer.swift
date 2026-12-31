@@ -133,6 +133,8 @@ final class CastHLSServer: CastLocalServer {
         }
     }
 
+    func nextStartMs(after positionMs: Int64) -> Int64? { remuxer.plan.nextStartMs(after: positionMs) }
+
     func needsReload(from positionMs: Int64, to targetMs: Int64) -> Bool {
         queue.sync {
             guard let delivered else { return false }
