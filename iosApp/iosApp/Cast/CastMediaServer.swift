@@ -24,7 +24,7 @@ final class CastMediaServer: CastLocalServer {
     private let path: String
     private var listener: CastListener?
     private var relays: [ObjectIdentifier: CastMediaRelay] = [:]
-    private var lastContact: TimeInterval?
+    private var lastContact: TimeInterval? { didSet { CastPulse.shared.contacted() } }
 
     init?(
         source: CastMediaSource,

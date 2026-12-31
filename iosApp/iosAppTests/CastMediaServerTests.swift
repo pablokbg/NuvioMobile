@@ -46,6 +46,34 @@ final class CastMediaServerTests: XCTestCase {
         queue.async { listener.cancel() }
     }
 
+    func testListenerReopensWhenTheNetworkReturns() async throws {
+        let queue = DispatchQueue(label: "listener-network-test")
+        let hasNetwork = OSAllocatedUnfairLock(initialState: true)
+        let answer = Data("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".utf8)
+        let listener = CastListener(
+            address: "127.0.0.1",
+            queue: queue,
+            hasAddress: { hasNetwork.withLock { $0 } }
+        ) { connection in
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { _, _, _, _ in
+                connection.send(content: answer, isComplete: true, completion: .contentProcessed { _ in })
+            }
+        }
+        let started = await withCheckedContinuation { continuation in
+            queue.async { listener.start { continuation.resume(returning: $0) } }
+        }
+        let port = try XCTUnwrap(started)
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/"))
+        hasNetwork.withLock { $0 = false }
+        try await Task.sleep(nanoseconds: 2_500_000_000)
+        hasNetwork.withLock { $0 = true }
+        try await Task.sleep(nanoseconds: 4_000_000_000)
+        let after = try await fetch(url)
+        XCTAssertEqual(after.0, Data("ok".utf8))
+        queue.async { listener.cancel() }
+    }
+
     func testReadsTotalFromContentRange() {
         XCTAssertEqual(HTTPByteRange.total(fromContentRange: "bytes 0-0/4372373"), 4_372_373)
         XCTAssertNil(HTTPByteRange.total(fromContentRange: "bytes 0-0/*"))

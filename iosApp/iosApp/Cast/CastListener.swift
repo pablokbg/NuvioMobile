@@ -3,17 +3,28 @@ import Network
 
 final class CastListener {
     private static let retryDelay: TimeInterval = 1
+    private static let lookInterval: TimeInterval = 2
 
     private let address: String
+    private let hasAddress: () -> Bool
     private let queue: DispatchQueue
     private let onConnection: (NWConnection) -> Void
     private var listener: NWListener?
     private var onReady: ((UInt16?) -> Void)?
     private var port: NWEndpoint.Port?
     private var isCancelled = false
+    private var isAway = false
+    private var isLost = false
+    private var watch: DispatchSourceTimer?
 
-    init(address: String, queue: DispatchQueue, onConnection: @escaping (NWConnection) -> Void) {
+    init(
+        address: String,
+        queue: DispatchQueue,
+        hasAddress: (() -> Bool)? = nil,
+        onConnection: @escaping (NWConnection) -> Void
+    ) {
         self.address = address
+        self.hasAddress = hasAddress ?? { CastMediaServer.wifiAddress() == address }
         self.queue = queue
         self.onConnection = onConnection
     }
@@ -21,10 +32,25 @@ final class CastListener {
     func start(onReady: @escaping (UInt16?) -> Void) {
         self.onReady = onReady
         listen()
+        let watch = DispatchSource.makeTimerSource(queue: queue)
+        watch.schedule(deadline: .now() + Self.lookInterval, repeating: Self.lookInterval)
+        watch.setEventHandler { [weak self] in self?.look() }
+        self.watch = watch
+        watch.resume()
+    }
+
+    private func look() {
+        let isPresent = hasAddress()
+        guard isPresent == isAway else { return }
+        isAway = !isPresent
+        CastDiary.note("CastPulse: local server %@", isPresent ? "has its network back" : "has no network")
+        if isPresent { reopen() }
     }
 
     func cancel() {
         isCancelled = true
+        watch?.cancel()
+        watch = nil
         listener?.cancel()
         listener = nil
         answer(nil)
@@ -60,10 +86,13 @@ final class CastListener {
             switch state {
             case .ready:
                 self.port = listener.port
+                if self.isLost { CastDiary.note("CastPulse: local server ready again") }
+                self.isLost = false
                 self.answer(listener.port?.rawValue)
             case .failed(let error):
-                CastDiary.note("NuvioCast: local server lost (%@)", error.debugDescription)
-                self.failed()
+                self.lost(error)
+            case .waiting(let error):
+                if self.port != nil { self.lost(error) }
             default:
                 break
             }
@@ -71,6 +100,12 @@ final class CastListener {
         listener.newConnectionHandler = onConnection
         self.listener = listener
         listener.start(queue: queue)
+    }
+
+    private func lost(_ error: NWError) {
+        if !isLost { CastDiary.note("CastPulse: local server lost (%@)", error.debugDescription) }
+        isLost = true
+        failed()
     }
 
     private func failed() {

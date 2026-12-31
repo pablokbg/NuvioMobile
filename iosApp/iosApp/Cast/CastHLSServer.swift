@@ -38,7 +38,7 @@ final class CastHLSServer: CastLocalServer {
     private static let chunkBytes = 524_288
     private var isProducing = false
     private var delivery = CastDelivery()
-    private var lastContact: TimeInterval?
+    private var lastContact: TimeInterval? { didSet { CastPulse.shared.contacted() } }
     private var transfers: [ObjectIdentifier: Int] = [:]
     private var headRequests: Set<ObjectIdentifier> = []
 
@@ -303,11 +303,16 @@ final class CastHLSServer: CastLocalServer {
     }
 
     private func segment(_ index: Int) -> Data? {
-        for attempt in 1...Self.attempts where !remuxer.isCancelled {
+        var attempt = 1
+        var hasNoted = false
+        while !remuxer.isCancelled {
             if let data = try? remuxer.segment(index) { return data }
-            CastDiary.note("NuvioCast: segment failed (attempt %ld)", attempt)
-            guard attempt < Self.attempts else { break }
-            Thread.sleep(forTimeInterval: TimeInterval(attempt))
+            let hasNetwork = CastMediaServer.wifiAddress() != nil
+            if hasNetwork || !hasNoted { CastDiary.note("NuvioCast: segment failed (attempt %ld, wifi %d)", attempt, hasNetwork ? 1 : 0) }
+            hasNoted = true
+            guard !hasNetwork || attempt < Self.attempts else { break }
+            Thread.sleep(forTimeInterval: hasNetwork ? TimeInterval(attempt) : 1)
+            if hasNetwork { attempt += 1 }
             remuxer.reopen()
         }
         return nil
