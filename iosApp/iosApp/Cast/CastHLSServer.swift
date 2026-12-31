@@ -14,6 +14,7 @@ final class CastHLSServer: CastLocalServer {
     private static let bytesKept = 110_000_000
     private static let attempts = 4
     private static let maximumConnections = 16
+    private static let closingTime: TimeInterval = 10
     private static let maximumHeaderBytes = 16_384
 
     private let queue = DispatchQueue(label: "com.nuvio.cast.hls-server")
@@ -153,10 +154,15 @@ final class CastHLSServer: CastLocalServer {
         lastContact = CastRecovery.now
         let id = ObjectIdentifier(connection)
         connections[id] = connection
-        connection.stateUpdateHandler = { [weak self] state in
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
             switch state {
-            case .failed, .cancelled: self?.forget(id)
-            default: break
+            case .failed:
+                connection?.cancel()
+                self?.forget(id)
+            case .cancelled:
+                self?.forget(id)
+            default:
+                break
             }
         }
         connection.start(queue: queue)
@@ -392,7 +398,14 @@ final class CastHLSServer: CastLocalServer {
         if let type { lines.append("Content-Type: \(type)") }
         let head = Data((lines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
         guard headRequests.remove(ObjectIdentifier(connection)) == nil else {
-            connection.send(content: head, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
+            connection.send(
+                content: head,
+                contentContext: .finalMessage,
+                isComplete: true,
+                completion: .contentProcessed { [weak self, weak connection] _ in
+                    if let connection { self?.close(connection) }
+                }
+            )
             return
         }
         connection.send(content: head, contentContext: .finalMessage, isComplete: false, completion: .contentProcessed { _ in })
@@ -410,10 +423,19 @@ final class CastHLSServer: CastLocalServer {
                         return
                     }
                     self?.lastContact = CastRecovery.now
-                    if isLast { onSent() }
+                    guard isLast else { return }
+                    onSent()
+                    if let connection { self?.close(connection) }
                 }
             )
             offset = end
         } while offset < body.endIndex
+    }
+
+    private func close(_ connection: NWConnection) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { [weak connection] _, _, _, _ in
+            connection?.cancel()
+        }
+        queue.asyncAfter(deadline: .now() + Self.closingTime) { connection.cancel() }
     }
 }

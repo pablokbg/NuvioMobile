@@ -47,7 +47,8 @@ final class CastMediaRelay: NSObject, URLSessionDataDelegate {
         self.onFinish = onFinish
         connection.stateUpdateHandler = { [weak self] state in
             switch state {
-            case .failed, .cancelled: self?.finish()
+            case .failed: self?.cancel()
+            case .cancelled: self?.finish()
             default: break
             }
         }
