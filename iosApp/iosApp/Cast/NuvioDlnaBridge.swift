@@ -1008,7 +1008,10 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
                 notifyChanged()
             }
         }
-        if time > (hasPlayed ? CastRecovery.longestOutage : Self.silenceLimit) { fail(.connection) }
+        guard time > (hasPlayed ? CastRecovery.longestOutage : Self.silenceLimit),
+              !CastPulse.shared.wasContacted(within: Self.quietTime) else { return }
+        CastDiary.note("NuvioCastDlna: gave up on the receiver")
+        fail(.connection)
     }
 
     private func stopPolling() {
