@@ -93,9 +93,9 @@ El icono se cambia en **Perfil → Apariencia → Icono de la app**. A los color
 <details>
 <summary><b>Estado de las pruebas</b></summary>
 
-- **En iPhone, con TV físicas:** envío y subtítulos por los tres protocolos, controles en la pantalla de bloqueo y, por Google Cast, cambio automático de fuente si la TV no admite 4K.
+- **En iPhone, con TV físicas:** envío y subtítulos por los tres protocolos, controles en la pantalla de bloqueo y, por Google Cast, una hora seguida de envío sin cortes y cambio automático de fuente si la TV no admite 4K.
 - **En el simulador, con TV físicas:** 4K por Google Cast y DLNA, cambio de audio por Google Cast, paso de un protocolo a otro, saltos en películas pesadas y, con el dispositivo bloqueado, recuperación por Google Cast y DLNA tras un minuto sin red, tanto si falla en la TV como en el iPhone.
-- **Pendiente de confirmar en iPhone:** envíos largos con el dispositivo bloqueado, audio convertido por DLNA, recuperación por AirPlay y paso a una fuente 4K más ligera (probado por DLNA con un receptor simulado).
+- **Pendiente de confirmar en iPhone:** envíos largos por AirPlay y DLNA, y por Google Cast con el dispositivo bloqueado todo el tiempo, audio convertido por DLNA, recuperación por AirPlay y paso a una fuente 4K más ligera (probado por DLNA con un receptor simulado).
 - **Limitación conocida:** cambiar los subtítulos recarga el vídeo en la misma posición por DLNA; por Google Cast, solo tras once cambios en un mismo envío.
 
 </details>
