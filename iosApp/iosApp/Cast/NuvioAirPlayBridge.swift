@@ -415,7 +415,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         }
     }
 
-    private var isReceiverFull: Bool { source.isReceiverFull(at: hasStarted ? getPositionMs() : startPositionMs) }
+    private var isReceiverFull: Bool { source.isReceiverFull(at: hasStarted ? getPositionMs() : startPositionMs, isOpening: !hasStarted) }
 
     private func waitForReceiver() -> Bool {
         guard !hasStarted, let reload, recovery.canKeepWaiting(), source.isUnreachable, !isReceiverFull else { return false }

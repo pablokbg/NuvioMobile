@@ -77,12 +77,17 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     private var listsSubtitles = false
     private var wantsSubtitles = false
     private var hasRequestedSubtitles = false
+    private var showsSubtitles = false
+    private var subtitleSlot = 0
+    private var openAgain: ((Int64, Bool) -> Void)?
     private var loadRequestID: GCKRequestID?
     private var seekRequestID: GCKRequestID?
     private var stall = CastStall()
     private var recovery = CastRecovery()
     private var reload: ((Int64) -> Void)?
     private var hasReportedSlowness = false
+    private var emptiedAt: TimeInterval?
+    private static let emptyingInterval: TimeInterval = 120
     private var refreshTimer: Timer?
     private var nextDevice: GCKDevice?
     private var returning: CastReturn?
@@ -326,6 +331,9 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         bindRemoteClient(client)
         listsSubtitles = false
         wantsSubtitles = choice != nil
+        showsSubtitles = wantsSubtitles
+        subtitleSlot = 0
+        openAgain = nil
         hasRequestedSubtitles = false
         openWithoutSubtitles = nil
         loadRequestID = nil
@@ -354,6 +362,12 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             self.listsSubtitles = media.isConverted
             self.open(media, metadata: metadata, positionMs: position, client: client)
             guard media.isConverted else { return }
+            self.openAgain = { [weak self, weak client] position, isExact in
+                guard let self, let client else { return }
+                self.wantsSubtitles = self.showsSubtitles
+                self.hasRequestedSubtitles = false
+                self.open(media, metadata: metadata, positionMs: position, isExact: isExact, client: client)
+            }
             self.openWithoutSubtitles = { [weak self, weak client] position in
                 guard let self, let client else { return }
                 self.source.hideSubtitles()
@@ -368,6 +382,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         _ media: CastReceiverMedia,
         metadata: GCKMediaMetadata,
         positionMs: Int64,
+        isExact: Bool = false,
         client: GCKRemoteMediaClient
     ) {
         let infoBuilder = GCKMediaInformationBuilder(contentURL: media.url)
@@ -381,7 +396,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         if listsSubtitles { infoBuilder.textTrackStyle = trackStyle }
 
         let start = CastStart(
-            positionMs: media.isConverted ? source.startMs(near: positionMs) : positionMs,
+            positionMs: media.isConverted && !isExact ? source.startMs(near: positionMs) : positionMs,
             contentType: media.contentType
         )
         let requestBuilder = GCKMediaLoadRequestDataBuilder()
@@ -405,9 +420,12 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
                 subtitles.cancel()
                 return false
             }
+            showsSubtitles = true
+            subtitleSlot = slot
             client.setActiveTrackIDs([tracks[slot]])
             client.setTextTrackStyle(trackStyle)
         } else {
+            showsSubtitles = false
             client.setActiveTrackIDs([])
         }
         notifyChanged()
@@ -415,10 +433,11 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func showOpeningSubtitles(_ client: GCKRemoteMediaClient) {
+        let tracks = textTracks(client)
         guard listsSubtitles, wantsSubtitles, client.mediaStatus?.activeTrackIDs?.isEmpty != false,
-              let track = textTracks(client).first else { return }
+              tracks.indices.contains(subtitleSlot) else { return }
         hasRequestedSubtitles = true
-        client.setActiveTrackIDs([track])
+        client.setActiveTrackIDs([tracks[subtitleSlot]])
     }
 
     private func textTracks(_ client: GCKRemoteMediaClient) -> [NSNumber] {
@@ -520,10 +539,27 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             )
             self.recovery.observe(positionMs: self.getPositionMs(), isPlaying: self.getIsPlaying())
             if self.remoteClient?.mediaStatus?.playerState == .paused { self.recovery.paused() }
-            if isStalled { self.reportSlowness() }
+            if isStalled {
+                if self.isReceiverFull, self.emptyReceiver() { return }
+                self.reportSlowness()
+            }
             if self.getIsPlaying() || self.getIsBuffering() { self.followAddress() }
             self.notifyChanged()
         }
+    }
+
+    private func closeSource() {
+        openAgain = nil
+        source.stop()
+    }
+
+    private func emptyReceiver() -> Bool {
+        let now = CastRecovery.now
+        guard let openAgain, emptiedAt.map({ now - $0 > Self.emptyingInterval }) ?? true else { return false }
+        CastDiary.note("NuvioCast: receiver is full and does not move, sending the video again")
+        emptiedAt = now
+        openAgain(getPositionMs(), false)
+        return true
     }
 
     private func reportSlowness() {
@@ -557,7 +593,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         discoveryManager.startDiscovery()
         returning = CastReturn(device: device, timer: timer, deadline: CastRecovery.now + CastRecovery.longestOutage)
         if start?.isPending == true {
-            source.stop()
+            closeSource()
             returning?.next = { [weak self] in self?.retry() }
         }
         notifyChanged()
@@ -667,13 +703,15 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             .first { $0.deviceID == device.deviceID } ?? device
     }
 
-    private var isReceiverFull: Bool { source.isReceiverFull(at: getPositionMs()) }
+    private var isReceiverFull: Bool {
+        source.isReceiverFull(at: getPositionMs(), isOpening: start?.isPending == true)
+    }
 
     private func waitForReceiver() -> Bool {
         guard let start, start.isPending, recovery.canKeepWaiting(), source.isUnreachable, !isReceiverFull else { return false }
         CastDiary.note("NuvioCast: receiver cannot reach this device, waiting")
         recovery.waitForReceiver()
-        source.stop()
+        closeSource()
         self.start = CastStart(positionMs: start.positionMs, contentType: "")
         openWithoutSubtitles = nil
         loadRequestID = nil
@@ -711,7 +749,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             retry(start?.positionMs ?? 0)
             return
         }
-        source.stop()
+        closeSource()
         load = nil
         loadRequestID = nil
         seekRequestID = nil
@@ -737,9 +775,15 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
             notifyChanged()
         } else if let client = remoteClient {
             stall.reset()
+            let current = getPositionMs()
             lastPositionMs = positionMs
             recovery.moved(to: positionMs)
-            _ = seek(client, to: positionMs)
+            if let openAgain, client.mediaStatus?.playerState != .paused, source.needsReload(from: current, to: positionMs) {
+                openAgain(positionMs, positionMs > current && source.startMs(near: positionMs) <= current)
+                notifyChanged()
+            } else {
+                _ = seek(client, to: positionMs)
+            }
         }
     }
 
@@ -800,7 +844,7 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
         suspensionTimer?.invalidate()
         suspensionTimer = nil
         loadCount += 1
-        source.stop()
+        closeSource()
         load = nil
         reload = nil
         recovery = CastRecovery()

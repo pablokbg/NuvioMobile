@@ -91,7 +91,14 @@ final class CastReceiverSource {
 
     var isTooSlow: Bool { server?.isTooSlow == true }
 
-    func isReceiverFull(at positionMs: Int64) -> Bool { server?.isReceiverFull(at: positionMs) == true }
+    func isReceiverFull(at positionMs: Int64, isOpening: Bool) -> Bool {
+        let silence = isOpening ? CastHLSServer.openingSilence : CastHLSServer.playingSilence
+        return server?.isReceiverFull(at: positionMs, silence: silence) == true
+    }
+
+    func needsReload(from positionMs: Int64, to targetMs: Int64) -> Bool {
+        server?.needsReload(from: positionMs, to: targetMs) == true
+    }
 
     var hasMoved: Bool { server?.hasMoved == true }
 

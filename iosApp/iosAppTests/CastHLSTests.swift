@@ -88,6 +88,30 @@ final class CastHLSTests: XCTestCase {
         XCTAssertEqual(plan.startMs(near: 30_000), 30_000)
     }
 
+    func testReloadsWhenAJumpFindsTheReceiverFull() throws {
+        let plan = try XCTUnwrap(HLSSegmentPlan(keyframes: (0..<30).map { Int64($0) * 10 * second }, end: 300 * second))
+        var memory = CastReceiverMemory()
+        (10...13).forEach { memory.hold($0, bytes: 6_000_000) }
+        func needsReload(to target: Int64) -> Bool {
+            memory.needsReload(plan: plan, delivered: 13, from: 105_000, to: target)
+        }
+        XCTAssertTrue(needsReload(to: 20_000))
+        XCTAssertTrue(needsReload(to: 95_000))
+        XCTAssertTrue(needsReload(to: 250_000))
+        XCTAssertFalse(needsReload(to: 115_000))
+        memory.reset()
+        XCTAssertFalse(needsReload(to: 20_000))
+    }
+
+    func testJumpsNormallyWhenTheReceiverHoldsLittle() throws {
+        let plan = try XCTUnwrap(HLSSegmentPlan(keyframes: (0..<30).map { Int64($0) * 10 * second }, end: 300 * second))
+        var memory = CastReceiverMemory()
+        (0...8).forEach { memory.hold($0, bytes: 9_000_000) }
+        (10...13).forEach { memory.hold($0, bytes: 2_000_000) }
+        XCTAssertFalse(memory.needsReload(plan: plan, delivered: 13, from: 105_000, to: 20_000))
+        XCTAssertFalse(memory.needsReload(plan: plan, delivered: 13, from: 105_000, to: 250_000))
+    }
+
     func testRejectsUnusableIndexes() {
         XCTAssertNil(HLSSegmentPlan(keyframes: [], end: 10 * second))
         XCTAssertNil(HLSSegmentPlan(keyframes: [0], end: 61 * second))

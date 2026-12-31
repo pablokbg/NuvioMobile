@@ -15,7 +15,8 @@ final class CastHLSServer: CastLocalServer {
     private static let attempts = 4
     private static let maximumConnections = 16
     private static let closingTime: TimeInterval = 10
-    private static let askingTime: TimeInterval = 15
+    static let openingSilence: TimeInterval = 15
+    static let playingSilence: TimeInterval = 8
     private static let heldMs: Int64 = 2_000
     private static let maximumHeaderBytes = 16_384
 
@@ -40,6 +41,7 @@ final class CastHLSServer: CastLocalServer {
     private var target: Int?
     private var delivered: Int?
     private var deliveredAt: TimeInterval?
+    private var memory = CastReceiverMemory()
     private var complete: Set<Int> = []
     private var needsKeyframe: Set<Int> = []
     private static let chunkBytes = 524_288
@@ -123,11 +125,18 @@ final class CastHLSServer: CastLocalServer {
 
     var isTooSlow: Bool { queue.sync { delivery.isTooSlow(now: ProcessInfo.processInfo.systemUptime) } }
 
-    func isReceiverFull(at positionMs: Int64) -> Bool {
+    func isReceiverFull(at positionMs: Int64, silence: TimeInterval) -> Bool {
         queue.sync {
             guard let delivered, let deliveredAt, delivered + 1 < remuxer.plan.count else { return false }
-            return waiting.isEmpty && transfers.isEmpty && CastRecovery.now - deliveredAt > Self.askingTime &&
+            return waiting.isEmpty && transfers.isEmpty && CastRecovery.now - deliveredAt > silence &&
                 remuxer.plan.milliseconds(of: delivered).end - positionMs > Self.heldMs
+        }
+    }
+
+    func needsReload(from positionMs: Int64, to targetMs: Int64) -> Bool {
+        queue.sync {
+            guard let delivered else { return false }
+            return memory.needsReload(plan: remuxer.plan, delivered: delivered, from: positionMs, to: targetMs)
         }
     }
 
@@ -245,6 +254,7 @@ final class CastHLSServer: CastLocalServer {
                 }
             }
         case "media.m3u8":
+            memory.reset()
             respond(connection, "200 OK", "application/vnd.apple.mpegurl", Data(remuxer.plan.mediaPlaylist.utf8))
         case "init.mp4":
             respond(connection, "200 OK", "video/mp4", remuxer.initialization)
@@ -359,8 +369,9 @@ final class CastHLSServer: CastLocalServer {
             delivery.finished(transfer, requested: requested, now: ProcessInfo.processInfo.systemUptime)
             transfers[id] = nil
         } onReceived: { [weak self] in
-            guard let self, delivered == index else { return }
-            deliveredAt = CastRecovery.now
+            guard let self else { return }
+            memory.hold(index, bytes: data.count)
+            if delivered == index { deliveredAt = CastRecovery.now }
         }
     }
 
