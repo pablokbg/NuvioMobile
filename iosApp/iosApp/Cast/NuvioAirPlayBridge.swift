@@ -21,6 +21,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private static let replacementTimeout: TimeInterval = 40
     private static let externalTimeout: TimeInterval = 15
     private static let externalLossGrace: TimeInterval = 4
+    private static let backgroundLossGrace: TimeInterval = 15
+    private static let networkLossGrace: TimeInterval = 120
 
     private weak var listenerRef: CastBridgeListener?
     private let routePicker = AirPlayRoutePicker()
@@ -33,7 +35,10 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private let grace = BackgroundGrace()
     private let source = CastReceiverSource()
     private var player: AVPlayer? {
-        didSet { audioHold.isHeld = player != nil }
+        didSet {
+            audioHold.isHeld = player != nil
+            if player == nil { CastPulse.shared.stop(self) } else { CastPulse.shared.start(self) }
+        }
     }
     private var observations: [NSKeyValueObservation] = []
     private var itemObservers: [NSObjectProtocol] = []
@@ -44,6 +49,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     private var subtitleStyle = CastSubtitleStyle.standard
     private var subtitleSlot = 0
     private var hasBeenExternal = false
+    private var loss: (at: TimeInterval, wasPlaying: Bool)?
     private var attempt = 0
     private var convert: (() -> Void)?
     private var stall = CastStall()
@@ -513,12 +519,44 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
         guard isCurrent(current, .casting), let player else { return }
         if player.isExternalPlaybackActive {
             hasBeenExternal = true
-        } else if hasBeenExternal {
-            after(Self.externalLossGrace, current) { bridge in
-                if bridge.player?.isExternalPlaybackActive == false { bridge.disconnect() }
+            if let loss {
+                CastDiary.note("NuvioAirPlay: receiver back after %.0f s", CastRecovery.now - loss.at)
+                self.loss = nil
+                if loss.wasPlaying { player.play() }
             }
+        } else if hasBeenExternal, loss == nil {
+            CastDiary.note(
+                "NuvioAirPlay: receiver gone (background %d, wifi %d, playing %d, other audio %d)",
+                CastPulse.isInBackground ? 1 : 0,
+                CastPulse.shared.hasWifi ? 1 : 0,
+                player.timeControlStatus == .paused ? 0 : 1,
+                AVAudioSession.sharedInstance().isOtherAudioPlaying ? 1 : 0
+            )
+            loss = (CastRecovery.now, player.timeControlStatus != .paused)
+            waitForExternal(current)
         }
         notifyChanged()
+    }
+
+    static func lossGrace(hasWifi: Bool, isInBackground: Bool) -> TimeInterval {
+        guard hasWifi else { return networkLossGrace }
+        return isInBackground ? backgroundLossGrace : externalLossGrace
+    }
+
+    private func waitForExternal(_ current: Int) {
+        after(1, current) { bridge in
+            guard let loss = bridge.loss else { return }
+            let limit = Self.lossGrace(hasWifi: CastPulse.shared.hasWifi, isInBackground: CastPulse.isInBackground)
+            let elapsed = CastRecovery.now - loss.at
+            guard elapsed >= limit else {
+                bridge.recovery.waitForReceiver()
+                if elapsed >= Self.externalLossGrace { bridge.player?.pause() }
+                bridge.waitForExternal(current)
+                return
+            }
+            CastDiary.note("NuvioAirPlay: receiver did not come back")
+            bridge.disconnect()
+        }
     }
 
     private func fail(_ failure: CastFailureCode) {
@@ -543,6 +581,7 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     }
 
     private func releasePlayer() {
+        loss = nil
         observations.forEach { $0.invalidate() }
         observations = []
         itemObservers.forEach(NotificationCenter.default.removeObserver)
