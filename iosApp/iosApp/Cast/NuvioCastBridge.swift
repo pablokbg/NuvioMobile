@@ -162,6 +162,8 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
     func getDeviceName(at: Int32) -> String { device(at)?.friendlyName ?? "" }
     func getDeviceModel(at: Int32) -> String { device(at) != nil ? "Google Cast" : "" }
 
+    func getDeviceAddress(at: Int32) -> String { device(at)?.networkAddress.ipAddress ?? "" }
+
     private func device(_ index: Int32) -> GCKDevice? {
         guard index >= 0, UInt(index) < discoveryManager.deviceCount else { return nil }
         return discoveryManager.device(at: UInt(index))
@@ -246,6 +248,10 @@ final class NuvioCastBridgeImpl: NSObject, NuvioCastBridge {
 
     func getConnectedDeviceName() -> String {
         connectedDevice?.friendlyName ?? ""
+    }
+
+    func getConnectedDeviceAddress() -> String {
+        connectedDevice?.networkAddress.ipAddress ?? ""
     }
 
     private var connectedDevice: GCKDevice? {

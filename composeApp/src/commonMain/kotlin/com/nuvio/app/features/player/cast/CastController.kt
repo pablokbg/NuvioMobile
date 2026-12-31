@@ -59,6 +59,8 @@ interface CastController {
     /** Connect to [device]. Connection result is reflected in [connectionState]. */
     fun connect(device: CastDevice)
 
+    suspend fun moveToOtherProtocol(): Boolean = false
+
     /** Tear down the current session and stop remote playback. */
     fun disconnect()
 

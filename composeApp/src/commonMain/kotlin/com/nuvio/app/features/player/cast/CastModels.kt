@@ -6,7 +6,11 @@ data class CastDevice(
     val name: String,
     val modelName: String? = null,
     val opensSystemPicker: Boolean = false,
+    val address: String? = null,
 )
+
+internal fun List<CastDevice>.atAddress(address: String?): CastDevice? =
+    if (address.isNullOrBlank()) null else firstOrNull { it.address == address }
 
 enum class CastFailure(val code: Int) {
     Connection(1),

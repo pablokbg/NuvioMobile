@@ -46,11 +46,11 @@ internal fun PlayerScreenRuntime.BindCastEffects() {
         cast.failures.collect { failure ->
             when (failure) {
                 CastFailure.SourceTooSlow -> {
-                    if (castNextSource(cast, attempts, isTooSlow = true)) return@collect
+                    if (castNextSource(cast, attempts, isTooSlow = true) || castThroughOtherProtocol(cast)) return@collect
                 }
                 CastFailure.SourceRejected -> {
                     val isReplaced = try {
-                        castNextSource(cast, attempts)
+                        castNextSource(cast, attempts) || castThroughOtherProtocol(cast)
                     } catch (e: CancellationException) {
                         cast.disconnect()
                         throw e

@@ -20,8 +20,11 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 
 /**
@@ -42,6 +45,7 @@ interface NuvioCastBridge {
     fun getDeviceId(at: Int): String
     fun getDeviceName(at: Int): String
     fun getDeviceModel(at: Int): String
+    fun getDeviceAddress(at: Int): String
 
     fun watchReceivers(enabled: Boolean)
 
@@ -52,6 +56,7 @@ interface NuvioCastBridge {
     fun getConnectionState(): Int
     fun getConnectedDeviceId(): String
     fun getConnectedDeviceName(): String
+    fun getConnectedDeviceAddress(): String
 
     fun loadMedia(
         url: String,
@@ -169,6 +174,8 @@ private class IosCastController(
 
     private var connectedDeviceId by mutableStateOf<String?>(null)
 
+    val connectedAddress: String? get() = bridge.getConnectedDeviceAddress().ifBlank { null }
+
     override var isCasting by mutableStateOf(false)
         private set
 
@@ -273,6 +280,7 @@ private class IosCastController(
                     name = bridge.getDeviceName(i),
                     modelName = bridge.getDeviceModel(i).ifBlank { null },
                     opensSystemPicker = bridge.getDeviceId(i).startsWith(AIRPLAY_ID_PREFIX),
+                    address = bridge.getDeviceAddress(i).ifBlank { null },
                 ),
             )
         }
@@ -292,6 +300,7 @@ private class IosCastController(
 private const val DLNA_ID_PREFIX = "dlna::"
 private const val AIRPLAY_ID_PREFIX = "airplay::"
 private const val STYLE_DEBOUNCE_MS = 900L
+private const val OTHER_PROTOCOL_TIMEOUT_MS = 12_000L
 
 private class CombinedIosCastController(
     private val cast: IosCastController?,
@@ -379,6 +388,22 @@ private class CombinedIosCastController(
         backends.filter { it !== target && it.connectionState in setOf(CastConnectionState.Connected, CastConnectionState.Connecting) }
             .forEach { it.disconnect() }
         target?.connect(device)
+    }
+
+    override suspend fun moveToOtherProtocol(): Boolean {
+        val address = cast?.takeIf { it === active }?.connectedAddress ?: return false
+        val target = dlna ?: return false
+        target.startDiscovery()
+        try {
+            val device = withTimeoutOrNull(OTHER_PROTOCOL_TIMEOUT_MS) {
+                snapshotFlow { target.devices.atAddress(address) }.filterNotNull().first()
+            }
+            if (device == null || cast.connectedAddress != address) return false
+            connect(device)
+            return true
+        } finally {
+            target.stopDiscovery()
+        }
     }
 
     override fun disconnect() = backends.forEach { it.disconnect() }

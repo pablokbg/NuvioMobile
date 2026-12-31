@@ -2578,6 +2578,7 @@
     <string name="cast_error_unsupported">La tele no puede reproducir este formato de vídeo.</string>
     <string name="cast_trying_other_source">La tele no admite esta fuente. Probando con otra…</string>
     <string name="cast_trying_lighter_source">Este vídeo pesa demasiado para la conexión. Probando otro más ligero…</string>
+    <string name="cast_trying_other_protocol">La tele no puede con este vídeo por Google Cast. Continúa por DLNA…</string>
     <string name="cast_error_slow">La conexión no da para este vídeo. Elige una fuente más ligera.</string>
     <string name="cast_error_playback">La tele ha rechazado el vídeo o no ha podido abrirlo.</string>
     <string name="cast_error_no_video">La tele se ha conectado, pero no muestra el vídeo.</string>

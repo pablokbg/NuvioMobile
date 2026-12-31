@@ -154,12 +154,14 @@ final class CastNowPlayingBridge: NSObject, NuvioCastBridge, CastBridgeListener,
     func getDeviceId(at: Int32) -> String { bridge.getDeviceId(at: at) }
     func getDeviceName(at: Int32) -> String { bridge.getDeviceName(at: at) }
     func getDeviceModel(at: Int32) -> String { bridge.getDeviceModel(at: at) }
+    func getDeviceAddress(at: Int32) -> String { bridge.getDeviceAddress(at: at) }
     func watchReceivers(enabled: Bool) { bridge.watchReceivers(enabled: enabled) }
     func connect(deviceId: String) { bridge.connect(deviceId: deviceId) }
     func disconnect() { bridge.disconnect() }
     func getConnectionState() -> Int32 { bridge.getConnectionState() }
     func getConnectedDeviceId() -> String { bridge.getConnectedDeviceId() }
     func getConnectedDeviceName() -> String { bridge.getConnectedDeviceName() }
+    func getConnectedDeviceAddress() -> String { bridge.getConnectedDeviceAddress() }
     func play() { bridge.play() }
     func pause() { bridge.pause() }
     func seekTo(positionMs: Int64) { bridge.seekTo(positionMs: positionMs) }

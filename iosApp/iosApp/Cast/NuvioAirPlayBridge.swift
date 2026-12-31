@@ -77,6 +77,8 @@ final class NuvioAirPlayBridgeImpl: NSObject, NuvioCastBridge {
     func getDeviceId(at: Int32) -> String { Self.deviceId }
     func getDeviceName(at: Int32) -> String { getConnectedDeviceName().isEmpty ? "AirPlay" : routeName }
     func getDeviceModel(at: Int32) -> String { "AirPlay" }
+    func getDeviceAddress(at: Int32) -> String { "" }
+    func getConnectedDeviceAddress() -> String { "" }
 
     func connect(deviceId: String) {
         endSession()

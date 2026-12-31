@@ -326,6 +326,10 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
         queue.sync { renderer(at) != nil ? "DLNA" : "" }
     }
 
+    func getDeviceAddress(at: Int32) -> String {
+        queue.sync { renderer(at)?.controlURL.host ?? "" }
+    }
+
     private func renderer(_ index: Int32) -> DlnaRenderer? {
         guard index >= 0, Int(index) < renderers.count else { return nil }
         return renderers[Int(index)]
@@ -363,6 +367,10 @@ final class NuvioDlnaBridgeImpl: NSObject, NuvioCastBridge {
 
     func getConnectedDeviceName() -> String {
         queue.sync { connected?.name ?? "" }
+    }
+
+    func getConnectedDeviceAddress() -> String {
+        queue.sync { connected?.controlURL.host ?? "" }
     }
 
     // MARK: Media

@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.cast_trying_lighter_source
+import nuvio.composeapp.generated.resources.cast_trying_other_protocol
 import nuvio.composeapp.generated.resources.cast_trying_other_source
 import org.jetbrains.compose.resources.getString
 
@@ -105,6 +106,12 @@ internal suspend fun PlayerScreenRuntime.castNextSource(
     cast.loadMedia(
         castMediaRequest(url, replacement.streamLabel, headers, positionMs).copy(isAlternateSource = true),
     )
+    return true
+}
+
+internal suspend fun castThroughOtherProtocol(cast: CastController): Boolean {
+    if (!cast.moveToOtherProtocol()) return false
+    NuvioToastController.show(getString(Res.string.cast_trying_other_protocol))
     return true
 }
 
