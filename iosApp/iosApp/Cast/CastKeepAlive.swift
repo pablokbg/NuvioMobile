@@ -48,31 +48,30 @@ final class CastKeepAlive {
                 if self?.player?.isPlaying == false { self?.play() }
             },
         ]
-        observers += [UIApplication.didEnterBackgroundNotification, UIApplication.willEnterForegroundNotification].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-                CastDiary.note("NuvioCast: %@", name == UIApplication.didEnterBackgroundNotification ? "background" : "foreground")
-            }
-        }
         lastDeviceTime = 0
         let timer = Timer(timeInterval: Self.checkInterval, repeats: true) { [weak self] _ in self?.check() }
         RunLoop.main.add(timer, forMode: .common)
         watchdog = timer
         grace.hold()
         play()
+        CastPulse.shared.start(self) { [weak self] in self?.revive() }
     }
 
     func stop() {
-        DispatchQueue.main.async { [self] in
-            watchdog?.invalidate()
-            watchdog = nil
-            grace.release()
-            player?.stop()
-            player = nil
-            endInterruption()
-            audioHold.isHeld = false
-            observers.forEach(NotificationCenter.default.removeObserver)
-            observers = []
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [self] in stop() }
+            return
         }
+        CastPulse.shared.stop(self)
+        watchdog?.invalidate()
+        watchdog = nil
+        grace.release()
+        player?.stop()
+        player = nil
+        endInterruption()
+        audioHold.isHeld = false
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
     }
 
     private static func makePlayer() -> AVAudioPlayer? {
@@ -95,6 +94,14 @@ final class CastKeepAlive {
             lastDeviceTime = 0
             play()
         }
+    }
+
+    private func revive() {
+        guard player != nil else { return }
+        player?.stop()
+        player = Self.makePlayer()
+        lastDeviceTime = 0
+        if isInterrupted { playAlongside() } else { play() }
     }
 
     private func interruptionChanged(isInterrupted: Bool) {
