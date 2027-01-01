@@ -12,6 +12,15 @@ final class CastKeepAlive {
     private let audioHold = CastAudioHold()
     private var isInterrupted = false
     private var restoreSession: (() -> Void)?
+    private var blockedAt: TimeInterval?
+    private var hasNotedStop = false
+    private let blockedTime: TimeInterval
+    private let starts: (AVAudioPlayer) -> Bool
+
+    init(blockedTime: TimeInterval = 10, starts: @escaping (AVAudioPlayer) -> Bool = { $0.play() }) {
+        self.blockedTime = blockedTime
+        self.starts = starts
+    }
 
     func start() {
         guard Thread.isMainThread else {
@@ -68,6 +77,8 @@ final class CastKeepAlive {
         grace.release()
         player?.stop()
         player = nil
+        blockedAt = nil
+        hasNotedStop = false
         endInterruption()
         audioHold.isHeld = false
         observers.forEach(NotificationCenter.default.removeObserver)
@@ -85,8 +96,13 @@ final class CastKeepAlive {
         let isRunning = player?.isPlaying == true && time > lastDeviceTime
         lastDeviceTime = time
         grace.hold()
-        guard !isRunning else { return }
-        CastDiary.note("NuvioCast: background audio stopped")
+        guard !isRunning else {
+            hasNotedStop = false
+            leaveBlock()
+            return
+        }
+        if !hasNotedStop { CastDiary.note("NuvioCast: background audio stopped") }
+        hasNotedStop = true
         if isInterrupted {
             playAlongside()
         } else {
@@ -94,6 +110,12 @@ final class CastKeepAlive {
             lastDeviceTime = 0
             play()
         }
+    }
+
+    private func leaveBlock() {
+        guard let blockedAt, CastRecovery.now - blockedAt > blockedTime,
+              !AVAudioSession.sharedInstance().isOtherAudioPlaying else { return }
+        interruptionChanged(isInterrupted: false)
     }
 
     private func revive() {
@@ -107,6 +129,7 @@ final class CastKeepAlive {
     private func interruptionChanged(isInterrupted: Bool) {
         guard player != nil else { return }
         guard isInterrupted else {
+            blockedAt = nil
             endInterruption()
             play()
             return
@@ -133,14 +156,17 @@ final class CastKeepAlive {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, options: .mixWithOthers)
         try? session.setActive(true)
-        player?.play()
+        if let player { _ = starts(player) }
     }
 
     private func play() {
         let session = AVAudioSession.sharedInstance()
         if session.category != .playback { try? session.setCategory(.playback) }
         try? session.setActive(true)
-        if player?.play() != true { CastDiary.note("NuvioCast: background audio could not start") }
+        guard let player, !starts(player) else { return }
+        CastDiary.note("NuvioCast: background audio blocked, playing alongside")
+        blockedAt = CastRecovery.now
+        interruptionChanged(isInterrupted: true)
     }
 
     private static let silence: Data = {
