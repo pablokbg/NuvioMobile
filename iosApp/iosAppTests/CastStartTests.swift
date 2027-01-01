@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import Nuvio
 
@@ -134,6 +135,50 @@ final class CastStartTests: XCTestCase {
         let picking = (0..<240).filter { NuvioDlnaBridgeImpl.isSweepDue(tick: $0, isPicking: true) }
         XCTAssertEqual(picking, [0, 6, 16, 32, 80, 160])
         XCTAssertEqual((0..<480).filter { NuvioDlnaBridgeImpl.isSweepDue(tick: $0, isPicking: false) }, [0, 6, 240])
+    }
+
+    @MainActor
+    func testBackgroundAudioPlaysAlongsideWhenACallBlocksIt() async throws {
+        var isBlocked = true
+        let session = AVAudioSession.sharedInstance()
+        let keepAlive = CastKeepAlive(blockedTime: 1) { player in
+            guard session.categoryOptions.contains(.mixWithOthers) || !isBlocked else { return false }
+            return player.play()
+        }
+        keepAlive.start()
+        XCTAssertEqual(keepAlive.player?.isPlaying, true)
+        XCTAssertTrue(session.categoryOptions.contains(.mixWithOthers))
+
+        try await Task.sleep(nanoseconds: 6_500_000_000)
+        XCTAssertEqual(keepAlive.player?.isPlaying, true)
+
+        isBlocked = false
+        try await Task.sleep(nanoseconds: 6_500_000_000)
+        XCTAssertEqual(keepAlive.player?.isPlaying, true)
+        XCTAssertFalse(session.categoryOptions.contains(.mixWithOthers))
+        keepAlive.stop()
+    }
+
+    func testNotesHowLongAPauseLastsAndWhy() {
+        var pauses = CastPauses()
+        XCTAssertNil(pauses.observe(isLoading: false, supply: .idle, now: 0))
+        XCTAssertNil(pauses.observe(isLoading: true, supply: .preparing, now: 1))
+        for second in 2...5 { XCTAssertNil(pauses.observe(isLoading: true, supply: .preparing, now: TimeInterval(second))) }
+        XCTAssertNil(pauses.observe(isLoading: true, supply: .sending, now: 6))
+        XCTAssertEqual(pauses.observe(isLoading: false, supply: .idle, now: 7), "loading for 6 s (preparing 4, sending 1)")
+        XCTAssertNil(pauses.observe(isLoading: false, supply: .idle, now: 8))
+        XCTAssertNil(pauses.observe(isLoading: true, supply: .idle, now: 9))
+        XCTAssertEqual(pauses.observe(isLoading: false, supply: .idle, now: 11), "loading for 2 s (preparing 0, sending 0)")
+    }
+
+    func testPreparesMoreLightVideoAheadWithoutUsingMoreMemory() {
+        func seconds(megabitsPerSecond: Double) -> Int {
+            (0...120).last { CastReadAhead.allows(seconds: TimeInterval($0), bytes: Int(Double($0) * megabitsPerSecond * 125_000)) } ?? 0
+        }
+        XCTAssertEqual(seconds(megabitsPerSecond: 4), 60)
+        XCTAssertEqual(seconds(megabitsPerSecond: 7), 45)
+        XCTAssertEqual(seconds(megabitsPerSecond: 27), 14)
+        XCTAssertEqual(seconds(megabitsPerSecond: 80), 6)
     }
 
     @MainActor

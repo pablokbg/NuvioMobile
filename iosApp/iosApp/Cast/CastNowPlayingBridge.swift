@@ -9,6 +9,7 @@ final class CastNowPlayingBridge: NSObject, NuvioCastBridge, CastBridgeListener,
     private var metadata: NowPlayingMetadata?
     private var followsPlayer = false
     private var observer: NSObjectProtocol?
+    private var pauses = CastPauses()
 
     init(wrapping bridge: any NuvioCastBridge) {
         self.bridge = bridge
@@ -39,9 +40,12 @@ final class CastNowPlayingBridge: NSObject, NuvioCastBridge, CastBridgeListener,
 
     private func refresh() {
         guard bridge.isCasting() else {
+            pauses = CastPauses()
             release()
             return
         }
+        let pause = pauses.observe(isLoading: bridge.getIsBuffering(), supply: CastPulse.shared.supply, now: CastRecovery.now)
+        if let pause { CastDiary.note("CastPulse: %@", pause) }
         if controller == nil {
             guard PlayerNowPlayingController.current == nil else {
                 if followsPlayer { metadata = PlayerNowPlayingController.latestMetadata ?? metadata }

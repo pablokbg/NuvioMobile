@@ -9,8 +9,6 @@ final class CastHLSServer: CastLocalServer {
     }
 
     static let subtitleSlots = 12
-    private static let secondsAhead: Int64 = 14
-    private static let bytesAhead = 70_000_000
     private static let bytesKept = 110_000_000
     private static let attempts = 4
     private static let maximumConnections = 16
@@ -36,7 +34,7 @@ final class CastHLSServer: CastLocalServer {
     private var listener: CastListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var segments: [Int: Data] = [:]
-    private var waiting: [Int: [NWConnection]] = [:]
+    private var waiting: [Int: [NWConnection]] = [:] { didSet { reportSupply() } }
     private var requestedAt: [ObjectIdentifier: TimeInterval] = [:]
     private var target: Int?
     private var delivered: Int?
@@ -48,7 +46,7 @@ final class CastHLSServer: CastLocalServer {
     private var isProducing = false
     private var delivery = CastDelivery()
     private var lastContact: TimeInterval? { didSet { CastPulse.shared.contacted() } }
-    private var transfers: [ObjectIdentifier: Int] = [:]
+    private var transfers: [ObjectIdentifier: Int] = [:] { didSet { reportSupply() } }
     private var headRequests: Set<ObjectIdentifier> = []
 
     init?(
@@ -403,13 +401,16 @@ final class CastHLSServer: CastLocalServer {
         var bytes = 0
         for index in target..<remuxer.plan.count {
             let distance = remuxer.plan.starts[index] - remuxer.plan.starts[target]
-            if index > target + 1, distance > Self.secondsAhead * HLSSegmentPlan.timescale || bytes >= Self.bytesAhead {
-                return nil
-            }
+            let seconds = TimeInterval(distance) / TimeInterval(HLSSegmentPlan.timescale)
+            if index > target + 1, !CastReadAhead.allows(seconds: seconds, bytes: bytes) { return nil }
             guard let data = segments[index] else { return index }
             bytes += data.count
         }
         return nil
+    }
+
+    private func reportSupply() {
+        CastPulse.shared.supply = waiting.isEmpty ? (transfers.isEmpty ? .idle : .sending) : .preparing
     }
 
     private func trim() {

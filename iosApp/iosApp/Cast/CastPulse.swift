@@ -12,6 +12,7 @@ final class CastPulse {
 
     private let contactLock = NSLock()
     private var contactAt: TimeInterval?
+    private var currentSupply = CastSupply.idle
     private var owners: [ObjectIdentifier: () -> Void] = [:]
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
@@ -22,6 +23,11 @@ final class CastPulse {
     private var isLimited = false
 
     var hasWifi: Bool { wifiLostAt == nil }
+
+    var supply: CastSupply {
+        get { contactLock.withLock { currentSupply } }
+        set { contactLock.withLock { currentSupply = newValue } }
+    }
 
     static var isInBackground: Bool { UIApplication.shared.applicationState == .background }
 
