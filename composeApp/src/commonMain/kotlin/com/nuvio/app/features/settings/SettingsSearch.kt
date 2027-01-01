@@ -442,6 +442,15 @@ internal fun settingsSearchEntries(
     }
     addRow(
         page = SettingsPage.Advanced,
+        key = "cast-log",
+        title = stringResource(Res.string.settings_advanced_cast_log),
+        description = stringResource(Res.string.settings_advanced_cast_log_subtitle),
+        pageLabel = advancedPage,
+        section = stringResource(Res.string.settings_advanced_section_cast),
+        category = advancedCategory,
+    )
+    addRow(
+        page = SettingsPage.Advanced,
         key = "clear-cw-cache",
         title = stringResource(Res.string.settings_advanced_clear_cw_cache),
         description = stringResource(Res.string.settings_advanced_clear_cw_cache_subtitle),

@@ -558,6 +558,10 @@
     <string name="settings_search_placeholder">Search settings...</string>
     <string name="settings_search_results_section">RESULTS</string>
     <string name="settings_advanced_section_startup">STARTUP</string>
+    <string name="settings_advanced_section_cast">TV CASTING</string>
+    <string name="settings_advanced_cast_log">Share cast log</string>
+    <string name="settings_advanced_cast_log_subtitle">Times and reasons of recent interruptions, without links or titles</string>
+    <string name="settings_advanced_cast_log_empty">There is nothing recorded yet</string>
     <string name="settings_advanced_section_diagnostics">DIAGNOSTICS</string>
     <string name="settings_advanced_section_cache">CACHE</string>
     <string name="settings_advanced_remember_last_profile">Remember Last Profile</string>

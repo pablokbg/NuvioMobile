@@ -549,6 +549,10 @@
     <string name="settings_search_placeholder">Configuración de búsqueda...</string>
     <string name="settings_search_results_section">RESULTADOS</string>
     <string name="settings_advanced_section_startup">PUESTA EN MARCHA</string>
+    <string name="settings_advanced_section_cast">ENVÍO A LA TV</string>
+    <string name="settings_advanced_cast_log">Compartir registro de envíos</string>
+    <string name="settings_advanced_cast_log_subtitle">Horas y motivos de los cortes recientes, sin enlaces ni títulos</string>
+    <string name="settings_advanced_cast_log_empty">Todavía no hay nada registrado</string>
     <string name="settings_advanced_section_diagnostics">DIAGNÓSTICO</string>
     <string name="settings_advanced_section_cache">CACHE</string>
     <string name="settings_advanced_remember_last_profile">Recordar último perfil</string>

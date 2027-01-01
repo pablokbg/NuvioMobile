@@ -22,18 +22,23 @@ import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.calendar.CalendarRepository
+import com.nuvio.app.features.player.cast.rememberCastLogSharer
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentCache
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_cancel
+import nuvio.composeapp.generated.resources.settings_advanced_cast_log
+import nuvio.composeapp.generated.resources.settings_advanced_cast_log_empty
+import nuvio.composeapp.generated.resources.settings_advanced_cast_log_subtitle
 import nuvio.composeapp.generated.resources.settings_advanced_clear_cw_cache
 import nuvio.composeapp.generated.resources.settings_advanced_clear_cw_cache_done
 import nuvio.composeapp.generated.resources.settings_advanced_clear_cw_cache_subtitle
 import nuvio.composeapp.generated.resources.settings_advanced_remember_last_profile
 import nuvio.composeapp.generated.resources.settings_advanced_remember_last_profile_description
 import nuvio.composeapp.generated.resources.settings_advanced_section_cache
+import nuvio.composeapp.generated.resources.settings_advanced_section_cast
 import nuvio.composeapp.generated.resources.settings_advanced_section_diagnostics
 import nuvio.composeapp.generated.resources.settings_advanced_section_startup
 import nuvio.composeapp.generated.resources.settings_advanced_sentry_reports
@@ -105,6 +110,29 @@ internal fun LazyListScope.advancedSettingsContent(
                     },
                     onDismiss = {
                         showSentryDialog = false
+                    },
+                )
+            }
+        }
+    }
+    item {
+        SettingsSection(
+            title = stringResource(Res.string.settings_advanced_section_cast),
+            isTablet = isTablet,
+        ) {
+            SettingsGroup(isTablet = isTablet) {
+                val share = rememberCastLogSharer()
+                var isEmpty by rememberSaveable { mutableStateOf(false) }
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.settings_advanced_cast_log),
+                    description = stringResource(
+                        if (isEmpty) Res.string.settings_advanced_cast_log_empty
+                        else Res.string.settings_advanced_cast_log_subtitle,
+                    ),
+                    isTablet = isTablet,
+                    onClick = {
+                        isEmpty = false
+                        share { isEmpty = true }
                     },
                 )
             }
